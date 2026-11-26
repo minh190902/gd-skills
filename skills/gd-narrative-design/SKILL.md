@@ -36,7 +36,7 @@ The flag set/check function names come from `gd.config.json` (`flag_set_fns`, `f
 ## Workflow A — Write or extend a chapter / stage
 
 1. **Context:** read the previous chapter's content, the entry points the code calls into, and the audit results to know which earlier flags are *waiting for a payoff*.
-2. **Beat sheet:** Setup → Tension → Twist → Resolution, tied to the phases of the core loop. Note the target emotion at the start, middle and end, plus **one low-emotion beat** as breathing room.
+2. **Beat sheet:** Setup → Tension → Twist → Resolution, tied to the phases of the core loop. Note the target emotion at the start, middle and end, plus **one low-emotion beat** as breathing room. Name the genre's default twist for this beat and check the twist kinds already used (`gd-originality`, `moves_log.py check`); prefer a twist the player sees in the game state to one they are told.
 3. **Key choices.** Design them as a table *before writing dialogue*:
 
    | Moment | Option | Mechanical outcome (immediate) | Story outcome (immediate) | Later payoff (chapter, title) |

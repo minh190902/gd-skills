@@ -1,13 +1,14 @@
 # gd-skills — Game Design Skills for Claude Code
 
-[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.3.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.4.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
-A set of 16 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
+A set of 17 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
 - **challenges ideas** with evidence instead of nodding along by default;
 - **stops a new feature from breaking the logic of another**, using a map of who writes/reads state;
 - **untangles things** when you feel overwhelmed;
-- **always knows where the project stands.**
+- **always knows where the project stands;**
+- **pushes back on the genre's stock answer** (the mentor who betrays, the slime as first enemy, the parchment menu) and remembers the game's own escapes so they do not become the next habit.
 
 It also includes workflows for prototyping (one question, keep/kill criteria), writing specs, auditing systems, narrative design, economy balancing, pacing, UX, playtests and analyzing reference games.
 
@@ -29,6 +30,7 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 | `gd-economy-balance` | Sources/sinks, value curves, economy simulation |
 | `gd-pacing-progression` | Pacing, unlock schedule, FTUE |
 | `gd-ux-audit` | Screen audits, S1–S4 severity |
+| `gd-originality` | A creative choice left open (twist, names, setting detail, art, game text), "too generic": name the default, keep conventions, log the moves (ORIGINALITY.md) |
 | `gd-playtest` | Test plans, result triage, decision log |
 | `gd-game-analysis` | Deconstructing reference games and extracting action items |
 | `gd-production-plan` | Scope, time estimates, milestones, cut list, risks, budget |
@@ -67,6 +69,7 @@ python gd-skills/tools/install.py --target <game_repo> --init <game_dir>
 ├── ROADMAP.md      # pipeline stage, gate checklists, commercial/business tracks, stage debt
 ├── DECISIONS.md    # settled decisions and their rationale
 ├── SYSTEMS.md      # purpose of each system + auto-generated dependency map
+├── ORIGINALITY.md  # genre/setting defaults to avoid + off-default moves already used (created on first use)
 └── gd.config.json  # configuration for the tools
 ```
 The skills are shared; the data lives in each game. In a monorepo with several games, each game has its own design dir.
@@ -81,7 +84,7 @@ The skills are shared; the data lives in each game. In a monorepo with several g
   "flag_read_fns":   ["check_flag", "get_flag"]
 }
 ```
-For a TypeScript game: `"state_owners": {"GameState": "src/core/types.ts"}` (an interface, type or class). Story flags kept in code: `flag_sources`, `flag_set_patterns`, `flag_read_patterns`. Docs limits and translated STATE headings: `"docs": {...}`. Each script's docstring lists its keys.
+For a TypeScript game: `"state_owners": {"GameState": "src/core/types.ts"}` (an interface, type or class). Story flags kept in code: `flag_sources`, `flag_set_patterns`, `flag_read_patterns`. Docs limits and translated STATE headings: `"docs": {...}`. Originality log file, translated headings and "banned:" prefix, match threshold and window: `"originality": {...}`. Each script's docstring lists its keys.
 
 ## Tools
 
@@ -94,6 +97,8 @@ python -I skills/gd-narrative-design/scripts/dialogue_audit.py <game_root> [--st
 python -I skills/gd-economy-balance/scripts/economy_sim.py sim model.json | curve 100 120 150 | growth --base 10 --rate 1.15
 # STATE one page, decision index, STATE/ROADMAP stage agreement (--fix regenerates the index)
 python -I skills/gd-core/scripts/docs_check.py <game_root> [--fix] [--strict]
+# Is this idea a listed genre default or a move the game already used? Log the accepted move
+python -I skills/gd-originality/scripts/moves_log.py <game_root> check --move "text #tag" | add --kind twist --move "text #tag"
 ```
 Every script takes `--json` and exits 0 (ok), 1 (problems found; some only with `--strict`), 2 (target missing or wrong kind), so they can run in pre-commit hooks and CI.
 The scripts are regex-based, not full parsers: treat their output as evidence to check, not as ground truth. Limitations are documented in each script's docstring.
@@ -107,6 +112,7 @@ The scripts are regex-based, not full parsers: treat their output as evidence to
 - *"When should I open the Steam page?"* → `gd-go-to-market`.
 - *"Let's continue."* → `gd-status` reads STATE.md, compares it with git, and suggests the next task.
 - *"Do the player's choices actually matter?"* → `gd-narrative-design`, workflow B.
+- *"Our dungeon feels like every other roguelike."* → `gd-originality` fills the genre defaults once, then names the default for each choice and moves away for a reason from this game.
 
 ## Other agents
 
@@ -122,7 +128,7 @@ gd-skills owns the **design process**: stages, decisions, reviews, balance, play
 gd-skills/
 ├── .claude-plugin/          # plugin.json + marketplace.json (Claude Code plugin)
 ├── .github/workflows/ci.yml # validate + tests (one cheap Linux job)
-├── skills/                  # 16 gd-* skills (SKILL.md + references/ templates/ scripts/)
+├── skills/                  # 17 gd-* skills (SKILL.md + references/ templates/ scripts/)
 │   └── gd-core/templates/project/   # design dir skeleton for each game
 ├── tools/
 │   ├── install.py           # install into a repo / globally, initialize the design dir
@@ -130,6 +136,7 @@ gd-skills/
 ├── tests/
 │   ├── fixtures/mini_game/  # small Godot game with planted bugs
 │   ├── fixtures/mini_web/   # small TypeScript game with planted bugs
+│   ├── fixtures/originality/ # originality log in two languages
 │   └── test_tools.py
 ├── CHANGELOG.md · CLAUDE.md (contributor conventions) · LICENSE · NOTICE.md
 ```

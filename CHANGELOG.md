@@ -2,6 +2,20 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.4.0] - 2026-11-26
+
+Originality: stop the genre's stock answer in creative game work. Ideas from antialgorithm (MIT) adapted in our own words for games.
+
+### Added
+- `gd-originality`: name the default before choosing, separate player-facing conventions (keep) from identity defaults (move away), options that differ in kind with a reason from the game's own facts, per-layer guidance (hook, mechanics, twists, names, setting detail, props and asset subjects, art direction, UI, game text), "the escape becomes a default" list, check before showing.
+- `moves_log.py` (gd-originality): per-game `ORIGINALITY.md` with a Defaults section and a Moves log; commands `init`, `list` (`--only defaults|moves|tags`, `--kind`, `--last`), `check`, `add` (refuses a banned match), `default`, `remove` (`--match` guards shifted line numbers). `check` matches a candidate by #tags (overlap) and words against the defaults and the last N moves and reports problems (`default`, `banned`, `repeat`) and notes (`old repeat`, `other layer`, `new tags`, `kind streak`, `theme streak`).
+- Matching works across languages: NFKC (full/half width), lower case, Latin diacritics folded (Vietnamese typed without marks still matches), katakana folded to hiragana, Latin plural strip and prefix, Korean particles stripped from words and tags, kanji/katakana by character pairs; built-in English, Vietnamese and Korean stopwords plus per-game ones; the "banned:" prefix is configurable.
+- Safe on real files: UTF-8 with or without BOM (kept on write), CRLF kept, translated headings matched exactly (a file with no known heading is refused, never written), comments and code fences ignored, numbered bullets read, link anchors not taken for tags, duplicate sections warned, moves ordered by date for the recency window, config in the design dir or the game root, separators ` · `, ` | `, `｜`, ` ・ `; malformed entries reported with their line; strict `gd.config.json` validation (unknown keys, wrong types, empty heading lists are errors, exit 2).
+- References: common defaults by layer and genre (`game-defaults.md`), marks of default game text (`text-marks.md`).
+
+### Changed
+- gd-design-review conflict check names the genre default; gd-narrative-design beat sheet checks the twist kinds already used; gd-game-analysis feeds competitors' signature moves into the Defaults; gd-go-to-market checks the "one thing that is different" against the defaults; gd-core routing, tools table and design dir table; rules block item 8.
+
 ## [0.3.0] - 2026-10-30
 
 Fit for non-Godot games and lessons from using the skills on a real project; ideas from awesome-gamedev-agent-skills (Apache-2.0) adapted in our own words.

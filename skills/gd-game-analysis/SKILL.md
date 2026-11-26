@@ -51,7 +51,7 @@ For each lesson:
 Classify: **Apply now / Experiment (prototype) / Note (not a fit right now, and why)**. At most ~5–7 prioritized recommendations — few but solid.
 
 ### 7. Output
-Save to `<game_root>/docs/analysis/<game-kebab>.md` (or repo-level `docs/analysis/` if the analysis is shared across several games) following [templates/deconstruction.md](templates/deconstruction.md). Put the "Key takeaways" section and the action table **at the top** of the file.
+Save to `<game_root>/docs/analysis/<game-kebab>.md` (or repo-level `docs/analysis/` if the analysis is shared across several games) following [templates/deconstruction.md](templates/deconstruction.md). Put the "Key takeaways" section and the action table **at the top** of the file. When the reference shares our genre, add its signature moves to the Defaults of our `ORIGINALITY.md` (`gd-originality` Workflow B), so later ideas are checked against them.
 
 ## Checklist
 - [ ] Clear analysis question & target project

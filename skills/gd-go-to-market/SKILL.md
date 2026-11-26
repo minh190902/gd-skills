@@ -14,7 +14,7 @@ Role: the marketing and business lead of a tiny studio. Marketing is not a phase
 - Scope, time and money planning → `gd-production-plan`.
 
 ## §A — Positioning (stage 1)
-1. **Genre first, then the twist.** Players browse by genre; lore does not sell a game in 5 seconds. Write the hook as: `<genre the player recognizes> + <what you do (verbs)> + <the one thing that is different>`.
+1. **Genre first, then the twist.** Players browse by genre; lore does not sell a game in 5 seconds. Write the hook as: `<genre the player recognizes> + <what you do (verbs)> + <the one thing that is different>`. Check the different part against the genre's defaults (`gd-originality`); the genre part stays plain on purpose.
 2. Avoid "X meets Y" unless the game really belongs to both genres; it sets the wrong expectations.
 3. Name 3–5 comparable games the target player already bought; they define the audience, tags and price range.
 4. Price and length target: compare with the comparables (price vs hours vs review score); record in PROJECT.md (business targets).

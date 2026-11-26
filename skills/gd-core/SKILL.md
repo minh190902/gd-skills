@@ -1,6 +1,6 @@
 ---
 name: gd-core
-description: Game design lens, project setup and router for the gd-* skills. Use whenever a request involves game design thinking rather than pure coding — brainstorming a mechanic or system, "should we add X", "why is this not fun", choosing between design options, defining pillars or the core loop, writing a 1-pager/concept — and when a game has no docs/design/PROJECT.md yet (set it up). Routes to gd-pipeline (stage, next step, gates), gd-status, gd-design-review, gd-unstuck, gd-feature-spec, gd-feature-audit, gd-narrative-design, gd-economy-balance, gd-pacing-progression, gd-ux-audit, gd-playtest, gd-game-analysis, gd-production-plan, gd-go-to-market.
+description: Game design lens, project setup and router for the gd-* skills. Use whenever a request involves game design thinking rather than pure coding — brainstorming a mechanic or system, "should we add X", "why is this not fun", choosing between design options, defining pillars or the core loop, writing a 1-pager/concept — and when a game has no docs/design/PROJECT.md yet (set it up). Routes to gd-pipeline (stage, next step, gates), gd-status, gd-design-review, gd-unstuck, gd-feature-spec, gd-feature-audit, gd-narrative-design, gd-economy-balance, gd-pacing-progression, gd-ux-audit, gd-originality, gd-playtest, gd-game-analysis, gd-production-plan, gd-go-to-market.
 ---
 
 # GD Core — design lens, project setup, routing
@@ -17,6 +17,7 @@ Each game has a **design dir**: `<game_root>/docs/design/` (game_root = the fold
 | `STATE.md` | Where we are, what's next, open questions, parking lot (`gd-status`) |
 | `ROADMAP.md` | Pipeline stage (idea → launch), gate checklists, commercial and business tracks, stage debt (`gd-pipeline`) |
 | `DECISIONS.md` | Settled decisions and their rationale (`gd-design-review`, `gd-unstuck`) |
+| `ORIGINALITY.md` | Genre and setting defaults to avoid, and the off-default moves already used (`gd-originality`; created on first use) |
 | `SYSTEMS.md` | Purpose of each system + map of who writes/reads state (`gd-design-review`) |
 | `gd.config.json` | Configuration for the scripts (state owners, flag functions…) |
 
@@ -43,6 +44,7 @@ Skill output docs live next to the design dir: `<game_root>/docs/{specs,prototyp
 | `system_map.py <game_root> [--impact X]` | gd-design-review | Who writes / reads each state variable (GDScript, TypeScript/JavaScript) |
 | `dialogue_audit.py <game_root>` | gd-narrative-design | Flags never read / never set, broken jumps, cosmetic choices (Dialogue Manager files and flags in any code) |
 | `economy_sim.py sim/curve/growth` | gd-economy-balance | Deficit and tension per stage, tier growth, exponential cost curves |
+| `moves_log.py <target> list/check/add/default/remove` | gd-originality | Does this idea match a genre default or a move the game already used? |
 
 Decisions the user must make are presented as decision cards: [references/decision-cards.md](references/decision-cards.md).
 
@@ -63,6 +65,7 @@ Decisions the user must make are presented as decision cards: [references/decisi
 | Currency, prices, rewards, stats, difficulty in numbers | `gd-economy-balance` |
 | Pacing, unlock order, tutorial/FTUE, difficulty curve | `gd-pacing-progression` |
 | A confusing or cluttered screen/flow, missing feedback | `gd-ux-audit` |
+| A creative choice left open (twist, names, setting detail, art direction, asset subject, game text), "too generic", "how do we stand out" | `gd-originality` |
 | Plan a test, process feedback | `gd-playtest` |
 | Analyze a reference game / competitor | `gd-game-analysis` |
 | Scope, time estimate, milestones, cuts, budget | `gd-production-plan` |
@@ -79,6 +82,7 @@ Examples:
 | "Do my choices matter?" | `gd-narrative-design` Workflow B |
 | "What should I do next?" | `gd-status` (where we are) → `gd-pipeline` Workflow A (one step) |
 | "Too many systems, simplify" | `gd-feature-audit` → `gd-production-plan` (cut list) |
+| "Our story feels like every other fantasy game" | `gd-originality` Workflow B (fill the defaults) → Workflow A per beat → `gd-narrative-design` |
 
 Typical chain: design-review → feature-spec → prototype → economy-balance → playtest → status. Over the whole project, `gd-pipeline` decides which of these the current stage needs.
 

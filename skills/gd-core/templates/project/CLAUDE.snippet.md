@@ -11,4 +11,5 @@ Design docs for this game: `{{DESIGN_DIR}}` (PROJECT, STATE, ROADMAP, DECISIONS,
 5. After editing dialogue → run `dialogue_audit.py`; leave no broken jumps and no new read-but-never-set flags.
 6. End of a session or task → update STATE.md, tick finished gate items in ROADMAP.md (and DECISIONS / SYSTEMS when they changed), then run `docs_check.py` (gd-core). New ideas that come up mid-task go to the parking lot.
 7. Prototyping or asking "is it fun" → `gd-prototype`: one question, keep/kill criteria written and dated before building. Decisions the user must make → decision cards (gd-core references/decision-cards.md), recorded in ROADMAP "Pending decisions".
+8. A creative choice is left open (twist, names, setting detail, art direction, asset subject, game text) → `gd-originality`: name the default, move away for a reason from this game, keep player-facing conventions, and check and log the move in `{{DESIGN_DIR}}/ORIGINALITY.md` with `moves_log.py`.
 <!-- gd-skills:end -->

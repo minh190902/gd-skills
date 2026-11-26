@@ -20,6 +20,8 @@ INSTALL = REPO / "tools" / "install.py"
 VALIDATE = REPO / "tools" / "validate.py"
 DOCS_CHECK = REPO / "skills" / "gd-core" / "scripts" / "docs_check.py"
 TEMPLATES = REPO / "skills" / "gd-core" / "templates" / "project"
+MOVES_LOG = REPO / "skills" / "gd-originality" / "scripts" / "moves_log.py"
+ORIG_FIXTURE = REPO / "tests" / "fixtures" / "originality"
 
 
 def run(*args):
@@ -243,6 +245,365 @@ class DocsCheckTest(unittest.TestCase):
             self.assertEqual(run_rc(DOCS_CHECK, d)[0], 2)
 
 
+class MovesLogTest(unittest.TestCase):
+    def check(self, target, move, *extra):
+        code, out = run_rc(MOVES_LOG, target, "--json", "check", "--move", move, *extra)
+        return code, json.loads(out)
+
+    def copy_fixture(self, d):
+        root = Path(d) / "game"
+        shutil.copytree(ORIG_FIXTURE, root)
+        return root
+
+    def test_list_parses_sections_and_skips_comments_and_bad_lines(self):
+        code, out = run_rc(MOVES_LOG, ORIG_FIXTURE, "list", "--json", "--last", "0")
+        self.assertEqual(code, 0, out)
+        rep = json.loads(out)
+        self.assertEqual(rep["tool"], "moves_log")
+        self.assertEqual(len(rep["defaults"]), 4)               # "|" separator accepted, comment examples ignored
+        self.assertEqual(len(rep["moves"]), 10)
+        self.assertEqual(sum(w.startswith(("line 14:", "line 27:")) for w in rep["warnings"]), 2)
+        self.assertEqual(rep["tags"]["betrayal"], 3)
+        self.assertNotIn("example", rep["tags"])
+        self.assertEqual(rep["kinds"]["twist"], 4)
+
+    def test_default_match_by_tag_and_by_words(self):
+        code, rep = self.check(ORIG_FIXTURE, "an ally betrays you mid-battle #betrayal")
+        self.assertEqual(code, 1)
+        self.assertIn("default", [p["type"] for p in rep["problems"]])
+        code, rep = self.check(ORIG_FIXTURE, "the old mentor was the villain")   # no tags: words decide
+        self.assertEqual(code, 1)
+        self.assertEqual(rep["problems"][0]["line"], 10)
+        self.assertIn("mentor, villain", rep["problems"][0]["why"])
+
+    def test_recent_repeat_fails_old_repeat_is_a_note(self):
+        code, rep = self.check(ORIG_FIXTURE, "the boat crosses at the shallow ford #route")
+        self.assertEqual(code, 0, rep)                           # move 1 of 10 is outside the window of 8
+        self.assertEqual([n["type"] for n in rep["notes"]], ["old repeat"])
+        self.assertEqual(run_rc(MOVES_LOG, ORIG_FIXTURE, "--strict", "check", "--move",
+                                "the boat crosses at the shallow ford #route")[0], 1)
+        code, rep = self.check(ORIG_FIXTURE, "the enemy opens the gate at night")
+        self.assertEqual((code, rep["problems"][0]["type"]), (1, "repeat"))
+
+    def test_no_false_match_on_a_pair_of_common_words(self):
+        for move in ("enemy scouts burn the gate bridge", "the harvest festival is a census in disguise #census"):
+            code, rep = self.check(ORIG_FIXTURE, move)
+            self.assertEqual(code, 0, (move, rep))
+        self.assertEqual(self.check(ORIG_FIXTURE, "enemy archers on the gate")[0], 1)    # short: two words match
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "gd.config.json"
+            cfg.write_text('{"originality": {"stopwords": ["enemy"]}}', encoding="utf-8")
+            self.assertEqual(self.check(ORIG_FIXTURE, "enemy archers on the gate", "--config", cfg)[0], 0)
+
+    def test_translated_headings_file_name_vietnamese_and_cjk(self):
+        vi = ORIG_FIXTURE / "vi"
+        cases = {"liên hoàn kế thuyền xích lại với nhau": 4,     # syllables, short default inside a longer text
+                 "tượng 石獅子 trước cổng": 6,                    # CJK by character pairs
+                 "đồng minh đổi cờ giữa trận #trở-cờ": 9}          # tag with diacritics, a recent move
+        for move, line in cases.items():
+            code, rep = self.check(vi, move)
+            self.assertEqual((code, rep["problems"][0]["line"]), (1, line), (move, rep))
+        self.assertEqual(self.check(vi, "thương nhân bán muối giá rẻ bất thường")[0], 0)
+
+    def test_add_and_default_write_into_the_right_sections(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.copy_fixture(d)
+            log = root / "docs" / "design" / "ORIGINALITY.md"
+            before = log.read_text(encoding="utf-8")
+            run(MOVES_LOG, root, "add", "--kind", "twist", "--move", "the census is the invasion plan #census",
+                "--where", "act 5", "--date", "2026-02-01")
+            run(MOVES_LOG, root, "default", "--kind", "enemy", "--move", "skeletons in the crypt #starter-mobs")
+            lines = log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(lines[-1], "- 2026-02-01 · twist · the census is the invasion plan #census · act 5")
+            self.assertLess(lines.index("- broken default line without separator"),
+                            lines.index("- enemy · skeletons in the crypt #starter-mobs"))
+            self.assertLess(lines.index("- enemy · skeletons in the crypt #starter-mobs"), lines.index("## Moves"))
+            self.assertEqual(len(lines), len(before.splitlines()) + 2)
+            rep = json.loads(run(MOVES_LOG, root, "--json", "list", "--last", "0"))
+            self.assertEqual((len(rep["defaults"]), len(rep["moves"])), (5, 11))
+
+    def test_init_creates_from_template_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "design").mkdir(parents=True)
+            self.assertEqual(run_rc(MOVES_LOG, root, "list")[0], 2)                        # no log yet
+            self.assertIn("created", run(MOVES_LOG, root, "init"))
+            self.assertIn("already exists", run(MOVES_LOG, root, "init"))
+            log = root / "docs" / "design" / "ORIGINALITY.md"
+            self.assertNotIn(b"\r\n", log.read_bytes())
+            rep = json.loads(run(MOVES_LOG, root, "--json", "list"))
+            self.assertEqual((rep["defaults"], rep["moves"]), ([], []))                    # template examples are comments
+            run(MOVES_LOG, root, "add", "--kind", "name", "--move", "towns named after their well #names")
+            self.assertEqual(len(json.loads(run(MOVES_LOG, root, "--json", "list"))["moves"]), 1)
+
+    def test_add_creates_missing_section_and_reads_crlf(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "notes.md"
+            log.write_bytes("# Log\r\n\r\n## Defaults\r\n- twist · the twin swap #twins\r\n".encode("utf-8"))
+            run(MOVES_LOG, log, "add", "--kind", "twist", "--move", "the map is wrong on purpose #false-map")
+            rep = json.loads(run(MOVES_LOG, log, "--json", "list"))
+            self.assertEqual((len(rep["defaults"]), len(rep["moves"])), (1, 1))
+            self.assertIn("## Moves", log.read_text(encoding="utf-8"))
+
+    def test_kind_streak_note(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.copy_fixture(d)
+            for i, m in enumerate(("bridge burns #bridge", "rival marries in #marriage", "seal is forged #seal")):
+                run(MOVES_LOG, root, "add", "--kind", "twist", "--move", m, "--date", f"2026-03-0{i + 1}")
+            code, rep = self.check(root, "the well is poisoned upstream #poison", "--kind", "twist")
+            self.assertEqual(code, 0, rep)
+            self.assertIn("kind streak", [n["type"] for n in rep["notes"]])
+
+    def test_bad_input_and_missing_target_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.copy_fixture(d)
+            self.assertEqual(run_rc(MOVES_LOG, root, "add", "--kind", "twist", "--move", "a · b")[0], 2)
+            self.assertEqual(run_rc(MOVES_LOG, root, "add", "--kind", "twist", "--move", "ok move #x",
+                                    "--date", "26-1-1")[0], 2)
+            self.assertEqual(run_rc(MOVES_LOG, root, "check", "--move", "x")[0], 2)          # too short
+            self.assertEqual(run_rc(MOVES_LOG, Path(d) / "nope", "list")[0], 2)
+
+    # ---- regressions found by dogfooding on three games (cozy sim, Edo tactics, Hanoi horror) ----
+
+    def write_log(self, d, body, config=None, name="ORIGINALITY.md", bom=False):
+        root = Path(d)
+        (root / name).write_bytes((b"\xef\xbb\xbf" if bom else b"") + body.encode("utf-8"))
+        if config is not None:
+            (root / "gd.config.json").write_bytes(
+                (b"\xef\xbb\xbf" if bom else b"") + json.dumps(config, ensure_ascii=False).encode("utf-8"))
+        return root
+
+    def test_bad_config_exits_2_never_1(self):
+        bad = ['[1, 2]', '{"originality": null}', '{"originality": "x"}', '{"originality": {"threshold": "high"}}',
+               '{"originality": {"window": null}}', '{"originality": {"defaults_headings": []}}',
+               '{"originality": {"treshold": 0.4}}', '{"originality": {"stopwords": "water"}}',
+               '{"originality": {"file": "../escape.md"}}', '{"originality": {"window": true}}']
+        for text in bad:
+            with tempfile.TemporaryDirectory() as d:
+                root = self.write_log(d, "## Defaults\n- twist · a b c #t\n")
+                (root / "gd.config.json").write_text(text, encoding="utf-8")
+                code, out = run_rc(MOVES_LOG, root, "--json", "check", "--move", "some move here #t")
+                self.assertEqual(code, 2, (text, out))
+                self.assertIn("error", json.loads(out))
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## Defaults\n- twist · a b c #t\n")
+            self.assertEqual(run_rc(MOVES_LOG, root, "check", "--move", "x y z", "--config", root / "nope.json")[0], 2)
+
+    def test_non_utf8_log_and_bom_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "ORIGINALITY.md").write_bytes("## 定番\n- 敵 ・ 忍者が屋根を走る #忍者\n".encode("shift_jis"))
+            code, out = run_rc(MOVES_LOG, root, "list")
+            self.assertEqual(code, 2, out)
+            self.assertIn("UTF-8", out)
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## 定番\n- 敵 · 忍者が屋根を走る #忍者\n## 手\n",
+                                  {"originality": {"defaults_headings": ["定番"], "moves_headings": ["手"]}}, bom=True)
+            code, rep = self.check(root, "屋根の上の忍者 #忍者")
+            self.assertEqual((code, rep["problems"][0]["type"]), (1, "default"), rep)
+
+    def test_headings_match_exactly_and_unknown_headings_are_reported(self):
+        cfg = {"originality": {"defaults_headings": ["定番"], "moves_headings": ["定番の手"]}}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## 定番\n- 敵 · 忍者 #忍者\n\n## 手順メモ\n- 2026-01-01 · x · not a move #x\n\n## 定番の手\n", cfg)
+            run(MOVES_LOG, root, "add", "--kind", "敵", "--move", "飛脚が裏切る #裏切り", "--date", "2026-02-02")
+            rep = json.loads(run(MOVES_LOG, root, "--json", "list"))
+            self.assertEqual((len(rep["defaults"]), len(rep["moves"])), (1, 1))
+            lines = (root / "ORIGINALITY.md").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(lines[-1], "- 2026-02-02 · 敵 · 飛脚が裏切る #裏切り")
+        with tempfile.TemporaryDirectory() as d:                  # renamed heading: refuse, say why
+            root = self.write_log(d, "## Genre defaults\n- twist · the mentor villain #betrayal\n")
+            code, out = run_rc(MOVES_LOG, root, "check", "--move", "mentor is the villain #betrayal")
+            self.assertEqual(code, 2, out)
+            self.assertIn("Genre defaults", out)
+
+    def test_refuses_to_write_into_a_file_that_is_not_a_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            proj = Path(d) / "PROJECT.md"
+            proj.write_text("# Project\n\n## Pillars\n- calm\n", encoding="utf-8")
+            code, _ = run_rc(MOVES_LOG, proj, "add", "--kind", "twist", "--move", "a new move here #x")
+            self.assertEqual(code, 2)
+            self.assertEqual(proj.read_text(encoding="utf-8"), "# Project\n\n## Pillars\n- calm\n")
+
+    def test_init_on_new_file_path_uses_translated_headings(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "gd.config.json").write_text(
+                '{"originality": {"defaults_headings": ["定番"], "moves_headings": ["手"]}}', encoding="utf-8")
+            log = root / "独自性ログ.md"
+            self.assertIn("created", run(MOVES_LOG, log, "init"))
+            text = log.read_text(encoding="utf-8")
+            self.assertIn("\n## 定番\n", text)
+            self.assertIn("\n## 手\n", text)
+            self.assertNotIn("## Defaults", text)
+            run(MOVES_LOG, log, "default", "--kind", "敵", "--move", "忍者の暗殺者 #忍者")
+            self.assertEqual(text.count("## "), log.read_text(encoding="utf-8").count("## "))   # no extra section
+
+    def test_separator_and_field_validation(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## Defaults\n- 敵 ・ 忍者が屋根を走る #忍者\n- 物 ｜ 富士山の背景 #富士\n## Moves\n")
+            self.assertEqual(len(json.loads(run(MOVES_LOG, root, "--json", "list"))["defaults"]), 2)
+            for bad in (["--move", "trailing dot ·"], ["--move", "a ｜ b"], ["--kind", "kind ·"]):
+                args = {"--kind": "twist", "--move": "fine move text #x"}
+                args[bad[0]] = bad[1]
+                cmd = ["add"] + [x for kv in args.items() for x in kv]
+                self.assertEqual(run_rc(MOVES_LOG, root, *cmd)[0], 2, bad)
+            for bad_date in ("2026-13-45", "20260101", "2026-1-5"):
+                self.assertEqual(run_rc(MOVES_LOG, root, "add", "--kind", "t", "--move", "ok move #x",
+                                        "--date", bad_date)[0], 2, bad_date)
+            self.assertEqual(run_rc(MOVES_LOG, root, "default", "--kind", "t", "--move", "🙂")[0], 2)
+
+    def test_crlf_is_kept_and_remove_strikes_one_entry(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "ORIGINALITY.md"
+            log.write_bytes(b"## Defaults\r\n- twist \xc2\xb7 the twin swap #twins\r\n- art \xc2\xb7 parchment menus #parchment\r\n## Moves\r\n")
+            run(MOVES_LOG, log, "add", "--kind", "twist", "--move", "the map lies on purpose #false-map")
+            data = log.read_bytes()
+            self.assertEqual(data.count(b"\r\n"), data.count(b"\n"))
+            self.assertIn("removed line 3", run(MOVES_LOG, log, "remove", "--line", "3"))
+            rep = json.loads(run(MOVES_LOG, log, "--json", "list"))
+            self.assertEqual([x["text"] for x in rep["defaults"]], ["the twin swap #twins"])
+            self.assertEqual(run_rc(MOVES_LOG, log, "remove", "--line", "1")[0], 2)          # a heading, not an entry
+
+    def test_vietnamese_without_diacritics_and_function_words(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## Defaults\n- vật · đèn pin chạy pin, pin cạn dần, nhặt pin dự phòng #đèn-pin\n"
+                                     "- ma · ma nữ áo trắng tóc dài #ma-nữ\n## Moves\n"
+                                     "- 2026-01-01 · nơi · tiếng hàng xóm im bặt ở nơi nó đi qua #im-lặng\n")
+            code, rep = self.check(root, "den pin, pin can dan, nhat pin du phong")            # typed without diacritics
+            self.assertEqual(code, 1, rep)
+            self.assertEqual(self.check(root, "căn hộ #im-lang")[0], 1)                         # folded tag
+            self.assertEqual(self.check(root, "ma nu ao trang")[0], 1)                          # "ma" (ghost) is not a stopword
+            code, rep = self.check(root, "nó là nơi người đi qua từng nhà")                    # only function words
+            self.assertNotEqual(code, 1, rep)
+
+    def test_japanese_width_kana_and_mixed_script(self):
+        cfg = {"originality": {"defaults_headings": ["定番"], "moves_headings": ["手"], "stopwords": ["敵"]}}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## 定番\n- 敵 · ニンジャが屋根を駆ける #忍者\n- UI · HPバーとボス戦の演出 #hpバー\n"
+                                     "- 敵 · 敵を倒す #討伐\n## 手\n", cfg)
+            self.assertEqual(self.check(root, "ﾆﾝｼﾞｬが屋根の上を走る")[0], 1)                # half-width kana
+            self.assertEqual(self.check(root, "屋根の上 ＃忍者")[0], 1)                         # full-width hash
+            self.assertEqual(self.check(root, "HPバーのボス戦")[0], 1)                          # Latin attached to kana
+            self.assertEqual(self.check(root, "の上を走る荷車")[0], 0)                          # particles alone
+            self.assertEqual(self.check(root, "敵を倒す荷車")[0], 0)                            # 敵 is a stopword
+
+    def test_layer_theme_new_tags_and_banned(self):
+        body = ("## Defaults\n- horror · banned: jump scares behind doors #jump-scare\n## Moves\n" +
+                "".join(f"- 2026-01-0{i} · {k} · {t} · x\n" for i, (k, t) in enumerate([
+                    ("ui", "date shown as water level on a post #water-state"),
+                    ("quest", "deliveries timed by the water tide #tide-timer"),
+                    ("item", "seeds that only sprout under water #water-state"),
+                    ("name", "villagers named after river bends #place-names")], 1)))
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, body)
+            code, rep = self.check(root, "a monster jumps out behind a door #jump-scare")
+            self.assertEqual((code, rep["problems"][0]["type"]), (1, "banned"))
+            code, rep = self.check(root, "boat race when the water rises #water-state", "--kind", "festival")
+            types = [n["type"] for n in rep["notes"]]
+            self.assertEqual(code, 0, rep)                                # same tag, other layer: a note
+            self.assertIn("other layer", types)
+            code, rep = self.check(root, "the water rises in the night #flood-risk")
+            types = [n["type"] for n in rep["notes"]]
+            self.assertIn("theme streak", types)
+            self.assertIn("new tags", types)
+
+    # ---- regressions from the second dogfood (deckbuilder in English, mobile puzzle in Korean) ----
+
+    def test_headings_in_comments_and_code_fences_are_not_sections(self):
+        body = ("# Log\n<!--\n## Moves\n- 2026-01-01 · x · comment example #c\n-->\n\n## Defaults\n- deck · strike and defend #starter-deck\n\n"
+                "## Moves\n\n```\n## Moves\n- 2026-01-01 · x · fenced example #f\n```\n"
+                "<!-- footer\n## Moves\n- example\n\n## Defaults\n-->\n")
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, body)
+            run(MOVES_LOG, root, "add", "--kind", "twist", "--move", "the toll keeper's ledger is the clue #ledger-clue",
+                "--date", "2026-02-02")
+            rep = json.loads(run(MOVES_LOG, root, "--json", "list"))
+            self.assertEqual([m["text"] for m in rep["moves"]], ["the toll keeper's ledger is the clue #ledger-clue"])
+            text = (root / "ORIGINALITY.md").read_text(encoding="utf-8")
+            self.assertTrue(text.rstrip().endswith("#ledger-clue"), text)
+
+    def test_duplicate_sections_and_hand_placed_dates_keep_the_window(self):
+        cfg = {"originality": {"window": 1}}
+        body = ("## Defaults\n- k · placeholder default text #p\n## Moves\n- 2026-03-01 · k · newest move by date #new\n"
+                "## Moves\n- 2026-01-01 · k · oldest move placed last by hand #old\n")
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, body, cfg)
+            out = run(MOVES_LOG, root, "list")
+            self.assertIn("appears 2 times", out)
+            code, rep = self.check(root, "again the newest move by date #new")
+            self.assertEqual((code, rep["problems"][0]["type"]), (1, "repeat"), rep)    # window follows dates
+            run(MOVES_LOG, root, "add", "--kind", "k", "--move", "tax collector arrives on market day #visit-cycle",
+                "--date", "2026-04-01")
+            code, rep = self.check(root, "tax collector comes every market day #visit-cycle")
+            self.assertEqual((code, rep["problems"][0]["type"]), (1, "repeat"), rep)
+            self.assertTrue((root / "ORIGINALITY.md").read_text(encoding="utf-8").rstrip().endswith("#visit-cycle"))
+
+    def test_add_refuses_banned_and_banned_prefix_is_configurable(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## Defaults\n- shop · banned: forced ads to continue #forced-ads\n## Moves\n")
+            before = (root / "ORIGINALITY.md").read_bytes()
+            code, out = run_rc(MOVES_LOG, root, "add", "--kind", "shop", "--move", "watch forced ads to continue #forced-ads")
+            self.assertEqual(code, 1, out)
+            self.assertIn("not added", out)
+            self.assertEqual((root / "ORIGINALITY.md").read_bytes(), before)
+        cfg = {"originality": {"defaults_headings": ["기본값"], "moves_headings": ["수"], "banned_prefixes": ["금지:"]}}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## 기본값\n- 상점 · 금지: 광고 시청 강제 #광고강제\n## 수\n", cfg)
+            code, rep = self.check(root, "광고를 강제로 시청 #광고강제")
+            self.assertEqual((code, rep["problems"][0]["type"]), (1, "banned"), rep)
+
+    def test_config_at_game_root_is_used_when_design_dir_has_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "design").mkdir(parents=True)
+            (root / "gd.config.json").write_text(
+                '{"originality": {"defaults_headings": ["기본값"], "moves_headings": ["수"]}}', encoding="utf-8")
+            run(MOVES_LOG, root, "init")
+            text = (root / "docs" / "design" / "ORIGINALITY.md").read_text(encoding="utf-8")
+            self.assertIn("\n## 기본값\n", text)
+            self.assertIn("\n## 수\n", text)
+
+    def test_hand_edited_lines(self):
+        body = ("## Defaults\n1. enemy · slimes and rats first (see style.md#palette) #starter-mobs\n"
+                "## Moves\n- 2026-13-45 · k · a move with a bad date #bad\n- 2026-01-02 · k · a good move here #good\n")
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, body, bom=True)
+            rep = json.loads(run(MOVES_LOG, root, "--json", "list"))
+            self.assertEqual(len(rep["defaults"]), 1)                              # numbered bullet read
+            self.assertEqual(set(rep["tags"]), {"starter-mobs", "good"})          # #palette is a link anchor
+            self.assertEqual(len(rep["moves"]), 1)
+            self.assertTrue(any("line 4" in w for w in rep["warnings"]), rep["warnings"])
+            run(MOVES_LOG, root, "add", "--kind", "k", "--move", "another fine move #fine")
+            self.assertTrue((root / "ORIGINALITY.md").read_bytes().startswith(b"\xef\xbb\xbf"))   # BOM kept
+
+    def test_remove_match_guards_shifted_lines_and_messages(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## Defaults\n- k · first default text #a\n- k · second default text #b\n## Moves\n")
+            before = (root / "ORIGINALITY.md").read_bytes()
+            code, out = run_rc(MOVES_LOG, root, "remove", "--line", "2", "--match", "second default")
+            self.assertEqual(code, 2, out)
+            self.assertEqual((root / "ORIGINALITY.md").read_bytes(), before)
+            self.assertIn("removed line 3", run(MOVES_LOG, root, "remove", "--line", "3", "--match", "SECOND default"))
+            out = run(MOVES_LOG, root, "add", "--kind", "k", "--move", "a fresh idea entirely #fresh")
+            self.assertNotIn("resembles", out)
+            self.assertIn("new tags", out)
+            self.assertEqual(run_rc(MOVES_LOG, Path(d) / "log.txt", "init")[0], 2)
+            code, out = run_rc(MOVES_LOG, Path(d) / "my game (v2)", "check", "--move", "x y z")
+            self.assertEqual(code, 2)
+
+    def test_korean_particles_in_words_and_tags(self):
+        cfg = {"originality": {"defaults_headings": ["기본값"], "moves_headings": ["수"]}}
+        with tempfile.TemporaryDirectory() as d:
+            root = self.write_log(d, "## 기본값\n- 장애물 · 얼음에 갇힌 블록을 깬다 #얼음블록\n- 평가 · 별 세 개 평가 #별점\n"
+                                     "- 이야기 · 동료의 배신 #배신\n## 수\n", cfg)
+            self.assertEqual(self.check(root, "블록이 얼음에 갇혀")[0], 1)                  # particles stripped
+            self.assertEqual(self.check(root, "별 세 개로 평가한다")[0], 1)
+            self.assertEqual(self.check(root, "스승이 적이었다 #배신을 ")[0], 1)                  # tag with particle
+            self.assertEqual(self.check(root, "color 블록 3-match 퍼즐")[0], 0)                   # one shared word only
+            self.assertEqual(self.check(root, "빨래가 칸 두 개를 차지한다 #빨래")[0], 0)
+
+
 class InstallTest(unittest.TestCase):
     def test_install_and_init_are_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
@@ -253,7 +614,7 @@ class InstallTest(unittest.TestCase):
             for _ in range(2):
                 run(INSTALL, "--target", repo, "--init", game)
             skills = sorted(p.name for p in (repo / ".claude" / "skills").iterdir() if p.is_dir())
-            self.assertEqual(len(skills), 16)
+            self.assertEqual(len(skills), 17)
             self.assertTrue((game / "docs" / "design" / "PROJECT.md").exists())
             self.assertTrue((game / "docs" / "design" / "ROADMAP.md").exists())
             self.assertFalse((game / "docs" / "design" / "CLAUDE.snippet.md").exists())
@@ -327,7 +688,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_catches_new_skill_missing_from_routing_and_readme(self):
         with tempfile.TemporaryDirectory() as d:
-            root = self.broken_copy(d, "README.md", "A set of 16 skills", "A set of 17 skills")
+            root = self.broken_copy(d, "README.md", "A set of 17 skills", "A set of 18 skills")
             new = root / "skills" / "gd-newthing"
             new.mkdir()
             new.joinpath("SKILL.md").write_bytes(

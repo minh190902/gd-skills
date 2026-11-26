@@ -43,6 +43,7 @@ Configuration is read from `<design_dir>/gd.config.json` (state_owners, instance
    - **Scope:** does the idea belong to the current milestone? If not, propose Park.
    - **Stage:** does the work belong to the current pipeline stage (ROADMAP.md)? Content, polish or architecture before the core loop is validated is stage debt (`gd-pipeline` Workflow C); say what could be thrown away.
    - **Player:** cognitive load within platform constraints, ludonarrative dissonance, dominant strategies, death spirals.
+   - **Default:** is the idea the genre's or setting's stock answer, or a move the game already used (`ORIGINALITY.md`)? Not a blocker by itself; note it and hand the shaping to `gd-originality`.
    - **Technical:** save/load compatibility, story flags that need a payoff, affected tests.
 5. **Objections**: at most 5, ordered by severity.
 
