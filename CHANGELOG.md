@@ -2,6 +2,18 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.5.0] - 2026-11-26
+
+Shaders: multiply art by shader instead of drawing every variant, without breaking the art style.
+
+### Added
+- `gd-shaders`: what a shader is and what it can make for a small team; shader-or-draw test (same picture with X turned into Y); technique per style (palette-locked pixel, free-palette pixel, cel, painted, 3D rendered to sprites); what source assets must carry (region masks, reserved key colors, LUT rows, index maps); Workflow A plans the variants of an asset set and counts the drawings saved, Workflow B reviews and debugs shaders, ending with a rendered-screenshot check.
+- `shader_audit.py` (gd-shaders): scans text shaders (Godot, GLSL, HLSL, WGSL) and a Godot project's texture filter settings. Problems: lookup samplers not filtered nearest, linear filtering in a pixel game, colors compared with `==`, literal output colors outside the palette, a linear project default with nothing setting nearest. Notes: key colors outside the palette, `mix`/`smoothstep`/modulate on the output, samplers without a filter hint, nearest set only in code. `--images` decodes PNGs (all color types, 1–16 bit, stdlib only) and reports pixels outside the palette and semi-transparent pixels. Palette from PNG (so a LUT texture works), `.hex`, `.gpl` or `.json`; settings in `gd.config.json` `shaders`.
+- References: shader recipes (LUT palette remap, unit states, outline, dither dissolve, time of day as LUT rows, speaker dimming, stepped wind sway, water shimmer) and engine notes for Godot, Unity and the web.
+
+### Changed
+- gd-core routing and tools table; README table and tools list.
+
 ## [0.4.0] - 2026-11-26
 
 Originality: stop the genre's stock answer in creative game work. Ideas from antialgorithm (MIT) adapted in our own words for games.

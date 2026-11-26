@@ -1,8 +1,8 @@
 # gd-skills — Game Design Skills for Claude Code
 
-[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.4.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.5.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
-A set of 17 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
+A set of 18 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
 - **challenges ideas** with evidence instead of nodding along by default;
 - **stops a new feature from breaking the logic of another**, using a map of who writes/reads state;
@@ -31,6 +31,7 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 | `gd-pacing-progression` | Pacing, unlock schedule, FTUE |
 | `gd-ux-audit` | Screen audits, S1–S4 severity |
 | `gd-originality` | A creative choice left open (twist, names, setting detail, art, game text), "too generic": name the default, keep conventions, log the moves (ORIGINALITY.md) |
+| `gd-shaders` | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
 | `gd-playtest` | Test plans, result triage, decision log |
 | `gd-game-analysis` | Deconstructing reference games and extracting action items |
 | `gd-production-plan` | Scope, time estimates, milestones, cut list, risks, budget |
@@ -99,6 +100,8 @@ python -I skills/gd-economy-balance/scripts/economy_sim.py sim model.json | curv
 python -I skills/gd-core/scripts/docs_check.py <game_root> [--fix] [--strict]
 # Is this idea a listed genre default or a move the game already used? Log the accepted move
 python -I skills/gd-originality/scripts/moves_log.py <game_root> check --move "text #tag" | add --kind twist --move "text #tag"
+# Shaders and texture filtering vs the art style; rendered screenshots vs the palette
+python -I skills/gd-shaders/scripts/shader_audit.py <game_root> [--images shots/] [--strict]
 ```
 Every script takes `--json` and exits 0 (ok), 1 (problems found; some only with `--strict`), 2 (target missing or wrong kind), so they can run in pre-commit hooks and CI.
 The scripts are regex-based, not full parsers: treat their output as evidence to check, not as ground truth. Limitations are documented in each script's docstring.
@@ -128,7 +131,7 @@ gd-skills owns the **design process**: stages, decisions, reviews, balance, play
 gd-skills/
 ├── .claude-plugin/          # plugin.json + marketplace.json (Claude Code plugin)
 ├── .github/workflows/ci.yml # validate + tests (one cheap Linux job)
-├── skills/                  # 17 gd-* skills (SKILL.md + references/ templates/ scripts/)
+├── skills/                  # 18 gd-* skills (SKILL.md + references/ templates/ scripts/)
 │   └── gd-core/templates/project/   # design dir skeleton for each game
 ├── tools/
 │   ├── install.py           # install into a repo / globally, initialize the design dir
@@ -137,6 +140,7 @@ gd-skills/
 │   ├── fixtures/mini_game/  # small Godot game with planted bugs
 │   ├── fixtures/mini_web/   # small TypeScript game with planted bugs
 │   ├── fixtures/originality/ # originality log in two languages
+│   ├── fixtures/shaders/    # pixel-art game with planted shader problems
 │   └── test_tools.py
 ├── CHANGELOG.md · CLAUDE.md (contributor conventions) · LICENSE · NOTICE.md
 ```

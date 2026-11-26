@@ -22,6 +22,8 @@ DOCS_CHECK = REPO / "skills" / "gd-core" / "scripts" / "docs_check.py"
 TEMPLATES = REPO / "skills" / "gd-core" / "templates" / "project"
 MOVES_LOG = REPO / "skills" / "gd-originality" / "scripts" / "moves_log.py"
 ORIG_FIXTURE = REPO / "tests" / "fixtures" / "originality"
+SHADER_AUDIT = REPO / "skills" / "gd-shaders" / "scripts" / "shader_audit.py"
+SHADER_FIXTURE = REPO / "tests" / "fixtures" / "shaders" / "pixel_game"
 
 
 def run(*args):
@@ -604,6 +606,172 @@ class MovesLogTest(unittest.TestCase):
             self.assertEqual(self.check(root, "빨래가 칸 두 개를 차지한다 #빨래")[0], 0)
 
 
+def write_png(path, rows, ctype=6, depth=8, plte=None, trns=None):
+    """Tiny PNG encoder for the tests: rows of pixels (tuples of samples, or an int for one-sample types),
+    cycling filter types 0-4 by row so the decoder's unfiltering is covered."""
+    import struct
+    import zlib
+    ch = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    bpp = max(1, ch * depth // 8)
+    raw, prev = bytearray(), None
+    for y, row in enumerate(rows):
+        samples = [s for px in row for s in (px if isinstance(px, tuple) else (px,))]
+        line = bytearray()
+        if depth >= 8:
+            for s in samples:
+                line += s.to_bytes(depth // 8, "big")
+        else:
+            acc, n = 0, 0
+            for s in samples:
+                acc, n = (acc << depth) | s, n + depth
+                if n == 8:
+                    line.append(acc)
+                    acc, n = 0, 0
+            if n:
+                line.append(acc << (8 - n))
+        prev = prev or bytearray(len(line))
+        ft, out = y % 5, bytearray()
+        for x in range(len(line)):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            pred = [0, a, b, (a + b) >> 1, 0][ft]
+            if ft == 4:
+                pp = a + b - c
+                pa, pb, pc = abs(pp - a), abs(pp - b), abs(pp - c)
+                pred = a if pa <= pb and pa <= pc else b if pb <= pc else c
+            out.append((line[x] - pred) & 255)
+        raw += bytes([ft]) + out
+        prev = line
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+    w, h = len(rows[0]), len(rows)
+    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0))
+    if plte:
+        data += chunk(b"PLTE", bytes(v for col in plte for v in col))
+    if trns:
+        data += chunk(b"tRNS", trns)
+    data += chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
+    Path(path).write_bytes(data)
+
+
+class ShaderAuditTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rc, out = run_rc(SHADER_AUDIT, SHADER_FIXTURE, "--json")
+        cls.res = json.loads(out)
+
+    @staticmethod
+    def codes_of(res, key="problems", path=None):
+        return [(i["code"], i["line"]) for i in res[key] if path is None or i["path"] == path]
+
+    def tmp(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        return d
+
+    def copy(self):
+        g = self.tmp() / "g"
+        shutil.copytree(SHADER_FIXTURE, g)
+        return g
+
+    def test_problems_and_notes_in_bad_shader(self):
+        self.assertEqual(self.rc, 1)
+        self.assertEqual(self.res["tool"], "shader_audit")
+        bad = "shaders/bad.gdshader"
+        self.assertEqual(self.codes_of(self.res, path=bad),
+                         [("lut-filter", 3), ("linear-filter", 4), ("color-equality", 8), ("off-palette", 11)])
+        self.assertEqual(self.codes_of(self.res, "notes", bad),
+                         [("no-filter-hint", 5), ("key-color", 10), ("blend", 12)])
+
+    def test_good_shader_comments_and_excluded_folders_are_clean(self):
+        good = "shaders/good.gdshader"
+        self.assertEqual(self.codes_of(self.res, path=good) + self.codes_of(self.res, "notes", good), [])
+        self.assertEqual(self.res["shaders"], ["shaders/bad.gdshader", "shaders/good.gdshader"])  # addons skipped
+        lines = [ln for _, ln in self.codes_of(self.res, path="shaders/bad.gdshader")]
+        self.assertNotIn(1, lines)                                             # line comment
+        self.assertNotIn(9, lines)                                             # block comment
+
+    def test_filter_default_problem_then_note_then_clean(self):
+        self.assertIn(("filter-default", 0), self.codes_of(self.res))
+        g = self.copy()
+        (g / "view.gd").write_bytes(b"func _ready():\n\ttexture_filter = CanvasItem.TEXTURE_FILTER_NEAREST\n")
+        res = json.loads(run_rc(SHADER_AUDIT, g, "--json")[1])
+        self.assertNotIn("filter-default", [i["code"] for i in res["problems"]])
+        note = [i for i in res["notes"] if i["code"] == "filter-default"][0]
+        self.assertIn("view.gd:2", note["message"])
+        with open(g / "project.godot", "a", encoding="utf-8", newline="\n") as f:
+            f.write("textures/canvas_textures/default_texture_filter=0\n")
+        res = json.loads(run_rc(SHADER_AUDIT, g, "--json")[1])
+        self.assertNotIn("filter-default", [i["code"] for i in res["problems"] + res["notes"]])
+
+    def test_smooth_style_without_palette_checks_lookups_and_equality_only(self):
+        g = self.copy()
+        (g / "docs/design/gd.config.json").write_bytes(b'{"shaders": {"style": "smooth"}}')
+        res = json.loads(run_rc(SHADER_AUDIT, g, "--json")[1])
+        self.assertEqual(sorted({i["code"] for i in res["problems"]}), ["color-equality", "lut-filter"])
+        self.assertEqual(res["notes"], [])
+        self.assertIsNone(res["palette_colors"])
+
+    def test_strict_fails_on_notes_only(self):
+        g = self.copy()
+        (g / "shaders/bad.gdshader").unlink()
+        with open(g / "project.godot", "a", encoding="utf-8", newline="\n") as f:
+            f.write("textures/canvas_textures/default_texture_filter=0\n")
+        (g / "shaders/note.gdshader").write_bytes(b"shader_type canvas_item;\nuniform sampler2D noise;\n")
+        self.assertEqual(run_rc(SHADER_AUDIT, g)[0], 0)
+        self.assertEqual(run_rc(SHADER_AUDIT, g, "--strict")[0], 1)
+
+    def test_images_against_palette_and_png_decoder(self):
+        d = self.tmp()
+        ok = [[(0, 0, 0, 255), (255, 255, 255, 255), (9, 9, 9, 0)],
+              [(255, 0, 0, 255), (51, 102, 153, 255), (0, 0, 0, 255)]] * 3
+        write_png(d / "ok.png", ok)                                            # RGBA 8 bit
+        opaque = [[px if px[3] else (0, 0, 0, 255) for px in r] for r in ok]
+        write_png(d / "ok16.png", [[tuple(v * 257 for v in px[:3]) for px in r] for r in opaque], ctype=2, depth=16)
+        write_png(d / "okp.png", [[0, 1, 2, 3]] * 5, ctype=3, depth=2,
+                  plte=[(0, 0, 0), (255, 255, 255), (255, 0, 0), (51, 102, 153)])
+        write_png(d / "okg.png", [[0, 1, 1, 0, 1, 0, 0, 1, 1]] * 5, ctype=0, depth=1)
+        write_png(d / "bad.png", [[(128, 128, 128, 255), (128, 128, 128, 255), (255, 255, 255, 120)],
+                                  [(0, 0, 0, 255)] * 3])
+        rc, out = run_rc(SHADER_AUDIT, SHADER_FIXTURE, "--images", d, "--json")
+        res = json.loads(out)
+        imgs = {Path(i["path"]).name: i for i in res["images"]}
+        for name in ("ok.png", "ok16.png", "okp.png", "okg.png"):
+            self.assertEqual(imgs[name]["off_palette"], 0, name)
+        self.assertEqual(imgs["ok.png"]["pixels"], 15)                         # transparent pixels skipped
+        self.assertEqual(imgs["okg.png"]["size"], [9, 5])
+        self.assertEqual((imgs["bad.png"]["off_palette"], imgs["bad.png"]["off_colors"],
+                          imgs["bad.png"]["partial_alpha"]), (2, 1, 1))
+        self.assertTrue(any(i["code"] == "off-palette-pixels" and "#808080" in i["message"] for i in res["problems"]))
+        self.assertTrue(any(i["code"] == "partial-alpha" for i in res["notes"]))
+
+    def test_palette_from_png_json_gpl(self):
+        d = self.tmp()
+        write_png(d / "lut.png", [[(0, 0, 0), (255, 255, 255)], [(255, 0, 0), (51, 102, 153)]], ctype=2)
+        (d / "p.json").write_bytes(b'{"colors": ["#000000", "#ffffff", [255, 0, 0], "336699"]}')
+        (d / "p.gpl").write_bytes(b"GIMP Palette\nName: t\n#\n  0   0   0 black\n255 255 255\n255 0 0\n 51 102 153\n")
+        for pal in ("lut.png", "p.json", "p.gpl"):
+            res = json.loads(run_rc(SHADER_AUDIT, SHADER_FIXTURE, "--palette", d / pal, "--json")[1])
+            self.assertEqual(res["palette_colors"], 4, pal)
+            self.assertIn(("off-palette", 11), self.codes_of(res), pal)
+
+    def test_bad_input_exits_2(self):
+        d = self.tmp()
+        self.assertEqual(run_rc(SHADER_AUDIT, d / "missing")[0], 2)
+        self.assertEqual(run_rc(SHADER_AUDIT, d)[0], 2)                         # no shaders, not Godot
+        g = self.copy()
+        (g / "docs/design/gd.config.json").write_bytes(b'{"shaders": {"style": "pixel", "colour": 1}}')
+        rc, out = run_rc(SHADER_AUDIT, g, "--json")
+        self.assertEqual(rc, 2)
+        self.assertIn("unknown key", json.loads(out)["error"])
+        (g / "docs/design/gd.config.json").write_bytes(b'{"shaders": {"style": "smooth"}}')
+        self.assertEqual(run_rc(SHADER_AUDIT, g, "--images", g)[0], 2)          # images need a palette
+        (g / "not.png").write_bytes(b"hello")
+        self.assertEqual(run_rc(SHADER_AUDIT, g, "--palette", g / "palette.hex", "--images", g / "not.png")[0], 2)
+
+
 class InstallTest(unittest.TestCase):
     def test_install_and_init_are_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
@@ -614,7 +782,7 @@ class InstallTest(unittest.TestCase):
             for _ in range(2):
                 run(INSTALL, "--target", repo, "--init", game)
             skills = sorted(p.name for p in (repo / ".claude" / "skills").iterdir() if p.is_dir())
-            self.assertEqual(len(skills), 17)
+            self.assertEqual(len(skills), 18)
             self.assertTrue((game / "docs" / "design" / "PROJECT.md").exists())
             self.assertTrue((game / "docs" / "design" / "ROADMAP.md").exists())
             self.assertFalse((game / "docs" / "design" / "CLAUDE.snippet.md").exists())
@@ -688,7 +856,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_catches_new_skill_missing_from_routing_and_readme(self):
         with tempfile.TemporaryDirectory() as d:
-            root = self.broken_copy(d, "README.md", "A set of 17 skills", "A set of 18 skills")
+            root = self.broken_copy(d, "README.md", "A set of 18 skills", "A set of 19 skills")
             new = root / "skills" / "gd-newthing"
             new.mkdir()
             new.joinpath("SKILL.md").write_bytes(

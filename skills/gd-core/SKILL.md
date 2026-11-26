@@ -1,6 +1,6 @@
 ---
 name: gd-core
-description: Game design lens, project setup and router for the gd-* skills. Use whenever a request involves game design thinking rather than pure coding — brainstorming a mechanic or system, "should we add X", "why is this not fun", choosing between design options, defining pillars or the core loop, writing a 1-pager/concept — and when a game has no docs/design/PROJECT.md yet (set it up). Routes to gd-pipeline (stage, next step, gates), gd-status, gd-design-review, gd-unstuck, gd-feature-spec, gd-feature-audit, gd-narrative-design, gd-economy-balance, gd-pacing-progression, gd-ux-audit, gd-originality, gd-playtest, gd-game-analysis, gd-production-plan, gd-go-to-market.
+description: Game design lens, project setup and router for the gd-* skills. Use whenever a request involves game design thinking rather than pure coding — brainstorming a mechanic or system, "should we add X", "why is this not fun", choosing between design options, defining pillars or the core loop, writing a 1-pager/concept — and when a game has no docs/design/PROJECT.md yet (set it up). Routes to gd-pipeline (stage, next step, gates), gd-status, gd-design-review, gd-unstuck, gd-feature-spec, gd-feature-audit, gd-narrative-design, gd-economy-balance, gd-pacing-progression, gd-ux-audit, gd-originality, gd-shaders, gd-playtest, gd-game-analysis, gd-production-plan, gd-go-to-market.
 ---
 
 # GD Core — design lens, project setup, routing
@@ -45,6 +45,7 @@ Skill output docs live next to the design dir: `<game_root>/docs/{specs,prototyp
 | `dialogue_audit.py <game_root>` | gd-narrative-design | Flags never read / never set, broken jumps, cosmetic choices (Dialogue Manager files and flags in any code) |
 | `economy_sim.py sim/curve/growth` | gd-economy-balance | Deficit and tension per stage, tier growth, exponential cost curves |
 | `moves_log.py <target> list/check/add/default/remove` | gd-originality | Does this idea match a genre default or a move the game already used? |
+| `shader_audit.py <game_root> [--images PATH]` | gd-shaders | Do the shaders, texture filtering and rendered images keep the art style and palette? |
 
 Decisions the user must make are presented as decision cards: [references/decision-cards.md](references/decision-cards.md).
 
@@ -66,6 +67,7 @@ Decisions the user must make are presented as decision cards: [references/decisi
 | Pacing, unlock order, tutorial/FTUE, difficulty curve | `gd-pacing-progression` |
 | A confusing or cluttered screen/flow, missing feedback | `gd-ux-audit` |
 | A creative choice left open (twist, names, setting detail, art direction, asset subject, game text), "too generic", "how do we stand out" | `gd-originality` |
+| Many variants of an asset (recolors, faction colors, unit states, time of day, effects), "what is a shader", blurry pixel art, colors drifting off the palette | `gd-shaders` |
 | Plan a test, process feedback | `gd-playtest` |
 | Analyze a reference game / competitor | `gd-game-analysis` |
 | Scope, time estimate, milestones, cuts, budget | `gd-production-plan` |
