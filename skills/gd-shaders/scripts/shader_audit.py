@@ -4,9 +4,14 @@
   python -I shader_audit.py GAME_ROOT [--images PATH ...] [--palette FILE] [--json] [--strict] [--config PATH]
 
 GAME_ROOT is the game folder (a Godot project, or any folder that holds text shaders). The script reads
-shader files (.gdshader .gdshaderinc .glsl .frag .fs .vert .vs .shader .hlsl .cginc .wgsl), and for a
-Godot project also project.godot and the texture-filter settings in scripts and scenes. With --images it
-decodes PNG files (any color type, 1-16 bit, not interlaced) and counts pixels outside the palette.
+shader files (.gdshader .gdshaderinc .glsl .frag .fs .vert .vs .shader .hlsl .cginc .wgsl) in any engine.
+It also reads the texture settings each engine keeps outside the shaders:
+  Godot  project.godot and the texture-filter settings in scripts and scenes
+  Unity  texture import settings in Assets/**/*.meta (filterMode, enableMipMap, textureCompression),
+         when the root has ProjectSettings/ProjectVersion.txt or an Assets folder
+  Web    [pixel] WebGL texParameter calls and 2D canvas smoothing in .js/.ts/.html/.css
+With --images it decodes PNG files (any color type, 1-16 bit, not interlaced) and counts pixels outside
+the palette.
 
 Configuration: the "shaders" object of docs/design/gd.config.json (a gd.config.json at the game root is
 read when the design dir has none, or pass --config). Every key is optional:
@@ -18,13 +23,14 @@ read when the design dir has none, or pass --config). Every key is optional:
   lookup_names  sampler names that hold lookup tables and must use nearest filtering
                 (default ["lut", "palette", "pal", "ramp"]; matched as a whole word part: lut_bac, pal2)
   paths         folders to scan, relative to the game root (default ["."])
-  exclude       folder names to skip (default [".git", ".godot", ".import", "addons", "node_modules"])
+  exclude       folder names to skip (default [".git", ".godot", ".import", "addons", "node_modules",
+                "Library", "Temp", "dist", "build"])
   tolerance     0-255: how far a literal color in a shader may be from a palette color (default 1)
   image_tolerance  0-255: the same for image pixels (default 0)
 
 Checks (problem = exit 1; note = exit 1 only with --strict):
   lut-filter      problem  a lookup sampler (lookup_names) without filter_nearest: neighbors blend
-  linear-filter   problem  [pixel] a sampler with filter_linear*: pixel edges blur
+  linear-filter   problem  [pixel] a sampler with filter_linear*, or WebGL LINEAR filtering: edges blur
   color-equality  problem  == or != on colors: float colors rarely compare equal; use distance() < eps
   off-palette     problem  [palette] a literal color written to the output is not in the palette
   key-color       note     [palette] a literal color used as a key in distance() is not in the palette
@@ -32,6 +38,12 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
   filter-default  problem  [pixel, Godot] the project default texture filter is linear and nothing sets
                            nearest; note when scripts or scenes set nearest themselves
   no-filter-hint  note     [pixel] a sampler without a filter hint depends on the node or project default
+  unity-filter    problem  [Unity] a texture imported with Bilinear/Trilinear filtering in a pixel game,
+                           or a lookup texture (lookup_names in its file name) not set to Point
+  mipmaps         note     [Unity, pixel] a texture with mipmaps on: sprites drawn at 1:1 go soft
+  compression     note     [Unity, palette] a compressed texture: compression shifts colors off the palette
+  canvas-smoothing note    [web, pixel] a 2D canvas or a canvas element with no smoothing switched off
+                           (imageSmoothingEnabled = false, image-rendering: pixelated, or pixelArt: true)
   off-palette-pixels problem  [--images] opaque pixels whose color is not in the palette
   partial-alpha   note     [--images, pixel] pixels that are neither transparent nor opaque
 
@@ -53,7 +65,7 @@ DEFAULTS = {
     "palette": None,
     "lookup_names": ["lut", "palette", "pal", "ramp"],
     "paths": ["."],
-    "exclude": [".git", ".godot", ".import", "addons", "node_modules"],
+    "exclude": [".git", ".godot", ".import", "addons", "node_modules", "Library", "Temp", "dist", "build"],
     "tolerance": 1,
     "image_tolerance": 0,
 }
@@ -70,6 +82,16 @@ RE_OUTPUT = re.compile(r"\b(?:COLOR|ALBEDO|EMISSION|FragColor|gl_FragColor|out_c
 RE_BLEND = re.compile(r"\b(mix|smoothstep|lerp)\s*\(|\*\s*COLOR\b|\bCOLOR\s*\*|\bMODULATE\b")
 RE_NEAREST_CODE = re.compile(r"TEXTURE_FILTER_NEAREST|DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST"
                              r"|^\s*texture_filter\s*=\s*[13]\s*$|canvas_item_default_texture_filter\s*=\s*0\s*$")
+
+
+IMAGE_EXT = {".png", ".psd", ".tga", ".bmp", ".gif", ".jpg", ".jpeg", ".tif", ".tiff", ".exr", ".aseprite"}
+WEB_CODE = {".js", ".mjs", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".svelte", ".vue"}
+RE_GL_LINEAR = re.compile(r"texParameter[if]\s*\([^)]*_FILTER\s*,[^)]*\bLINEAR\w*")
+RE_CANVAS = re.compile(r"getContext\s*\(\s*['\"](?:2d|webgl2?)['\"]|<canvas\b")
+RE_CTX2D = re.compile(r"getContext\s*\(\s*['\"]2d['\"]")
+RE_NO_SMOOTH = re.compile(r"imageSmoothingEnabled\s*=\s*false|pixelArt\s*:\s*true")
+RE_PIXELATED = re.compile(r"image-rendering\s*:\s*(?:pixelated|crisp-edges)|imageRendering\s*=\s*['\"]pixelated"
+                          r"|pixelArt\s*:\s*true")
 
 
 class BadInput(Exception):
@@ -326,6 +348,7 @@ class Audit:
     def __init__(self, root, cfg, palette, strict):
         self.root, self.cfg, self.palette, self.strict = root, cfg, palette, strict
         self.problems, self.notes, self.files, self.images = [], [], [], []
+        self.web_files = 0
         self.lookup = [n.lower() for n in cfg["lookup_names"]]
 
     def add(self, kind, code, path, line, msg, fix):
@@ -420,6 +443,78 @@ class Audit:
                      f"the project default texture filter {state} and nothing sets nearest: pixel art blurs",
                      "set Rendering > Textures > Canvas Textures > Default Texture Filter to Nearest")
 
+    def is_unity(self):
+        return (self.root / "ProjectSettings" / "ProjectVersion.txt").is_file() or (self.root / "Assets").is_dir()
+
+    def scan_unity(self):
+        if not self.is_unity():
+            return
+        pixel, pal = self.cfg["style"] == "pixel", self.palette is not None
+        for meta in self.walk({".meta"}):
+            img = Path(meta.name[:-5])
+            if img.suffix.lower() not in IMAGE_EXT:
+                continue
+            lines = meta.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+            if not any(ln.startswith("TextureImporter:") for ln in lines):
+                continue
+
+            def field(key):
+                for n, ln in enumerate(lines, 1):
+                    m = re.match(rf"\s*{key}:\s*(-?\d+)\s*$", ln)
+                    if m:
+                        return int(m.group(1)), n
+                return None, 0
+
+            fm, fm_line = field("filterMode")
+            lookup = is_lookup(img.stem, self.lookup)
+            if fm is not None and fm != 0 and (pixel or lookup):
+                kind = "Bilinear" if fm in (-1, 1) else "Trilinear" if fm == 2 else str(fm)
+                why = ("lookup texture: reads between entries blend two colors" if lookup
+                       else "pixel art blurs and gains colors on every edge")
+                self.add("problem", "unity-filter", meta, fm_line,
+                         f"{img.name} is imported with filterMode {kind}: {why}",
+                         "set Filter Mode to Point (no filter) in the texture import settings")
+            mip, mip_line = field("enableMipMap")
+            if pixel and mip == 1:
+                self.add("note", "mipmaps", meta, mip_line,
+                         f"{img.name} generates mipmaps: a sprite drawn at 1:1 or larger can go soft",
+                         "turn Generate Mip Maps off unless the texture is drawn smaller than its size (3D, zoom-out)")
+            comp, comp_line = field("textureCompression")
+            if pal and comp not in (None, 0):
+                self.add("note", "compression", meta, comp_line,
+                         f"{img.name} is compressed: block compression shifts colors off the palette",
+                         "set Compression to None for palette-locked sprites and lookup textures")
+
+    def scan_web(self):
+        files = list(self.walk(WEB_CODE))
+        self.web_files = len(files)
+        if self.cfg["style"] != "pixel":
+            return
+        canvases, ctx2d, no_smooth, pixelated = [], [], False, False
+        for p in files:
+            text = strip_comments(p.read_text(encoding="utf-8-sig", errors="replace"))
+            for n, line in enumerate(text.splitlines(), 1):
+                if RE_GL_LINEAR.search(line):
+                    self.add("problem", "linear-filter", p, n,
+                             "WebGL texture filter set to LINEAR in a pixel-art game: edges blur",
+                             "use gl.NEAREST for TEXTURE_MIN_FILTER and TEXTURE_MAG_FILTER")
+                if RE_CANVAS.search(line):
+                    canvases.append((p, n))
+                if RE_CTX2D.search(line):
+                    ctx2d.append((p, n))
+                no_smooth = no_smooth or bool(RE_NO_SMOOTH.search(line))
+                pixelated = pixelated or bool(RE_PIXELATED.search(line))
+        if ctx2d and not no_smooth:
+            self.add("note", "canvas-smoothing", *ctx2d[0],
+                     "a 2D canvas context is created but imageSmoothingEnabled is never set to false: "
+                     "drawImage scales sprites with blur",
+                     "set ctx.imageSmoothingEnabled = false after getContext('2d') (and after every canvas resize)")
+        if canvases and not pixelated:
+            self.add("note", "canvas-smoothing", *canvases[0],
+                     "a canvas is used but nothing sets image-rendering: pixelated: the browser blurs it "
+                     "when the page scales it",
+                     "add `canvas { image-rendering: pixelated; }` and scale by whole numbers")
+
     def check_images(self, targets):
         tol = self.cfg["image_tolerance"]
         files = []
@@ -477,6 +572,8 @@ class Audit:
             self.files.append(p.relative_to(self.root).as_posix())
             self.scan_shader(p)
         self.scan_godot()
+        self.scan_unity()
+        self.scan_web()
         if images:
             self.check_images(images)
 
@@ -502,8 +599,9 @@ def main():
             raise BadInput("--images needs a palette: set shaders.palette in gd.config.json or pass --palette")
         audit = Audit(root, cfg, palette, a.strict)
         audit.run(a.images)
-        if not audit.files and not (root / "project.godot").is_file() and not a.images:
-            raise BadInput(f"no shader files and no project.godot under {a.target}")
+        if not audit.files and not (root / "project.godot").is_file() and not audit.is_unity() \
+                and not audit.web_files and not a.images:
+            raise BadInput(f"no shader files, project.godot, Unity project or web code under {a.target}")
     except (BadInput, OSError) as e:
         if a.json:
             print(json.dumps({"tool": "shader_audit", "error": str(e)}, ensure_ascii=False))

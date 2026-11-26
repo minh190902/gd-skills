@@ -123,6 +123,17 @@ float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 if (distance(c.rgb, water) < EPS && h12(vec2(floor(p.x - floor(t * 3.0)), p.y)) > 0.95) c.rgb = highlight;  // highlight = a palette entry
 ```
 
+## 3D games: the same ideas on surfaces
+
+Most recipes above are 2D `canvas_item` / sprite shaders, but each has a 3D counterpart:
+- **Palette lock / color grade**: remap the lit color in a full-screen post-process (read the screen, find the nearest palette entry or use a 3D LUT texture sampled nearest), or quantize light into bands per material. A per-material remap misses fog, particles and UI.
+- **Toon / cel bands**: in the light function, `step` or a ramp texture sampled nearest on `dot(NORMAL, LIGHT)`; in Godot `spatial` shaders write `DIFFUSE_LIGHT` in `light()`, in Unity URP a custom lighting node or Shader Graph with a ramp. Same rule as 2D: a fixed number of bands, no `smoothstep` across an edge.
+- **Unit states** (hit flash, disabled grey): set `ALBEDO` / Base Color from a uniform per instance (Godot `instance uniform`, Unity MaterialPropertyBlock), so one material serves every unit.
+- **Outline**: inverted hull (a second pass pushing vertices out along normals, front faces culled) or an edge-detect post-process on depth and normals.
+- **Dissolve**: `ALPHA_SCISSOR_THRESHOLD` / alpha clip against noise or a dither pattern; for a pixel look use screen-space Bayer.
+- **Pixel-art 3D**: render to a low-resolution viewport with nearest upscale at an integer factor, and snap the camera to the texel grid so edges do not shimmer.
+`shader_audit.py` reads `spatial` shaders and `.shader`/`.hlsl` files with the same checks; the rendered `--images` check works the same.
+
 ## Engine notes
 
 **Godot 4**

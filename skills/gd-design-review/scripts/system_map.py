@@ -15,11 +15,17 @@ Usage (game_root = folder containing project.godot, or package.json / tsconfig.j
   python -I system_map.py <game_root> --snapshot before.json
   python -I system_map.py <game_root> --diff before.json  # edges added/removed since snapshot
   python -I system_map.py <game_root> --json              # machine-readable map (state, writers, readers)
-Exit codes: 0 ok · 1 no state found / query matched nothing · 2 game root missing.
+Exit codes: 0 ok · 1 --impact query matched nothing · 2 game root missing or no state found.
+Output: writers are split into direct (the system's own code writes the variable) and via calls (it
+calls a function that does). ⚠ contested = 4+ direct writers. ≈ = an instance field whose name another
+class also declares; writes through a receiver typed as that class (`b: BattleState`, `b := X.new()`)
+are excluded, untyped receivers still count.
 
 Config: <game_root>/docs/design/gd.config.json (or --config PATH), keys used here:
-  "state_owners":    {"GameState": "scripts/game_state.gd"}   (default: autoloads with >= 5 vars)
-  "instance_owners": {"HeroData": "scripts/data/hero_data.gd"} (default: none)
+  "state_owners":    {"GameState": "scripts/game_state.gd"}   (default: autoloads with >= 5 vars,
+                                                              else every autoload holding a var)
+  "instance_owners": {"HeroData": "scripts/data/hero_data.gd"} (default: classes the state owners
+                                                              hold in typed vars: var run: RunState)
   "save_systems":    ["SaveLoadManager"]                       (default: names containing "save")
   "ignore_dirs":     ["addons", ".godot", "test", "tests"]  (default; TS adds node_modules, dist, build)
   "language":        "gdscript" | "ts"   (default: detected from project.godot / package.json)
@@ -47,6 +53,10 @@ BULK = re.compile(r"^_?(reset|load|save|auto_?save|delete_?save|new_?game|restor
                   r"serialize|from_?dict|to_?dict|from_?json|to_?json|apply_?save)\w*$", re.I)
 RE_FUNC = re.compile(r"^(?:static\s+)?func\s+(\w+)\s*\(", re.M)
 RE_VAR = re.compile(r"^(?:@export[^\n]*?\s)?var\s+(\w+)", re.M)
+RE_TYPED_VAR = re.compile(r"^(?:@export[^\n]*?\s)?var\s+\w+\s*:\s*(?:Array\[)?([A-Z]\w*)", re.M)
+RE_TYPED_VAR_NAME = re.compile(r"^(?:@export[^\n]*?\s)?var\s+(\w+)\s*:\s*([A-Z]\w*)", re.M)
+RE_ANNOT = re.compile(r"(?<![\w.])([a-z_]\w*)\s*:\s*([A-Z]\w*)\b(?!\s*\()")       # b: BattleState
+RE_NEW = re.compile(r"(?<![\w.])([a-z_]\w*)\s*:?=\s*([A-Z]\w*)\.new\(")           # b := BattleState.new()
 
 
 def load_config(root, path):
@@ -94,7 +104,7 @@ def autoloads(root):
 def build(root, cfg):
     ignore = set(cfg.get("ignore_dirs", ["addons", ".godot", "test", "tests"]))
     auto = autoloads(root)
-    texts, sysname = {}, {}
+    texts, sysname, classes = {}, {}, {}
     for p in root.rglob("*.gd"):
         rel = p.relative_to(root).as_posix()
         if ignore & set(rel.split("/")[:-1]):
@@ -102,13 +112,27 @@ def build(root, cfg):
         t = strip_comments(p.read_text(encoding="utf-8", errors="ignore"))
         texts[rel] = t
         cn = re.search(r"^class_name\s+(\w+)", t, re.M)
+        if cn:
+            classes[cn.group(1)] = rel
         sysname[rel] = auto.get(rel) or (cn.group(1) if cn else p.stem)
 
+    notes = []
     state_owners = cfg.get("state_owners")
     if state_owners is None:   # default: autoload scripts that hold real state
-        state_owners = {n: rel for rel, n in auto.items()
-                        if rel in texts and len(RE_VAR.findall(texts[rel])) >= 5}
-    inst_owners = cfg.get("instance_owners", {})
+        held = {n: rel for rel, n in auto.items() if rel in texts and RE_VAR.findall(texts[rel])}
+        state_owners = {n: rel for n, rel in held.items() if len(RE_VAR.findall(texts[rel])) >= 5} or held
+        if state_owners:
+            notes.append("state owners auto-detected from autoloads; set state_owners in gd.config.json to choose")
+    inst_owners = cfg.get("instance_owners")
+    if inst_owners is None:    # default: classes the state owners hold in typed vars (var run: RunState)
+        inst_owners = {}
+        for rel in state_owners.values():
+            for typ in RE_TYPED_VAR.findall(texts.get(rel, "")):
+                if typ in classes and typ not in state_owners and RE_VAR.findall(texts[classes[typ]]):
+                    inst_owners[typ] = classes[typ]
+        if inst_owners:
+            notes.append(f"instance owners auto-detected from typed vars ({', '.join(sorted(inst_owners))}); "
+                         "set instance_owners in gd.config.json to choose")
     save_cfg = cfg.get("save_systems")
     for name, rel in {**state_owners, **inst_owners}.items():
         if rel not in texts:
@@ -121,6 +145,20 @@ def build(root, cfg):
             state.setdefault(v.lstrip("_"), name)
     inst_names = set(inst_owners)
 
+    # instance fields whose name another class also declares (BattleState.seen vs LifeState.seen):
+    # a write through a receiver typed as that other class is not a write to the owner's field
+    shared = defaultdict(set)
+    for cn, rel in classes.items():
+        if cn in inst_names or cn in state_owners:
+            continue
+        for v in RE_VAR.findall(texts[rel]):
+            if state.get(v.lstrip("_")) in inst_names:
+                shared[v.lstrip("_")].add(cn)
+    member_types = {}             # owner members typed as a class: `var life: LifeState` -> life
+    for rel in owner_of_file:
+        member_types.update(dict(RE_TYPED_VAR_NAME.findall(texts[rel])))
+    file_types = {rel: {**dict(RE_ANNOT.findall(t)), **dict(RE_NEW.findall(t))} for rel, t in texts.items()}
+
     def direct(rel, body):
         w, r, calls = set(), set(), set()
         own = owner_of_file.get(rel)
@@ -131,8 +169,17 @@ def build(root, cfg):
                 pw = rf"(?<![\w.])_?{v}(?:\[[^\]\n]*\])?\s*(?:[+\-*/]?=(?!=)|\.{MUTATORS}\()"
                 pr = rf"(?<![\w.])_?{v}\b"
             elif o in inst_names:
-                pw = rf"\w\.{v}(?:\[[^\]\n]*\])?\s*(?:[+\-*/]?=(?!=)|\.{MUTATORS}\()"
-                pr = rf"\w\.{v}\b"
+                pw = rf"(\w+)(?:\(\))?\.{v}(?:\[[^\]\n]*\])?\s*(?:[+\-*/]?=(?!=)|\.{MUTATORS}\()"
+                pr = rf"(\w+)(?:\(\))?\.{v}\b"
+                if v in shared:
+                    def mine(m, o=o):
+                        typ = file_types[rel].get(m.group(1)) or member_types.get(m.group(1))
+                        return not typ or typ == o
+                    if any(mine(m) for m in re.finditer(pw, body)):
+                        w.add(v)
+                    elif any(mine(m) for m in re.finditer(pr, body)):
+                        r.add(v)
+                    continue
             else:
                 pw = rf"\b{o}\.{v}(?:\[[^\]\n]*\])?\s*(?:[+\-*/]?=(?!=)|\.{MUTATORS}\()"
                 pr = rf"\b{o}\.{v}\b"
@@ -167,6 +214,9 @@ def build(root, cfg):
             return [(next(iter(owners)), m)] if len(owners) == 1 and len(by_method[m]) == 1 else []
         return [(cls, m)] if (cls, m) in fn else []
 
+    direct_w = defaultdict(set)
+    for (s, f), (w, _r, _c) in fn.items():
+        direct_w[s] |= w
     changed = True
     while changed:
         changed = False
@@ -198,7 +248,10 @@ def build(root, cfg):
     for s in list(writes):
         reads[s] -= writes[s]
     systems = {s for s in writes.keys() | reads.keys() if not is_save(s)}
-    return state, writes, reads, systems, state_owners, inst_owners
+    for v, others in sorted(shared.items()):
+        notes.append(f"`{v}` ({state[v]}) shares its name with {', '.join(sorted(others))}: receivers typed as "
+                     "those classes are excluded; untyped receivers still count, so check its writers")
+    return state, writes, reads, systems, state_owners, inst_owners, direct_w, notes, set(shared)
 
 
 # ---------- TypeScript / JavaScript profile ----------
@@ -372,6 +425,9 @@ def build_ts(root, cfg):
 
     # A long call chain (UI -> dispatcher -> rules) would make every caller a writer of everything,
     # so cross-file calls count only `call_depth` hops (default 1: the file and the functions it calls).
+    direct_w = defaultdict(set)
+    for (s, f), (w, _r, _c) in fn.items():
+        direct_w[s] |= w
     propagate(True, 0)
     propagate(False, int(cfg.get("call_depth", 1)))
     propagate(True, 0)
@@ -383,7 +439,7 @@ def build_ts(root, cfg):
     for s in list(writes):
         reads[s] -= writes[s]
     systems = {s for s in writes.keys() | reads.keys() if not is_save(s) and (writes[s] or reads[s])}
-    return state, writes, reads, systems, state_owners, inst_owners
+    return state, writes, reads, systems, state_owners, inst_owners, direct_w, [], set()
 
 
 def main():
@@ -404,13 +460,16 @@ def main():
     cfg = load_config(root, a.config)
     lang = a.language or detect_language(root, cfg)
     if lang == "ts":
-        state, writes, reads, systems, so, io = build_ts(root, cfg)
+        state, writes, reads, systems, so, io, direct_w, notes, shared = build_ts(root, cfg)
     else:
         if not (root / "project.godot").exists():
             print(f"warning: no project.godot in {root}", file=sys.stderr)
-        state, writes, reads, systems, so, io = build(root, cfg)
+        state, writes, reads, systems, so, io, direct_w, notes, shared = build(root, cfg)
     if not state:
-        sys.exit("no state variables found — set state_owners in docs/design/gd.config.json")
+        hint = ("no autoload holds a var" if lang == "gdscript" else "TypeScript needs state_owners")
+        print(f"no state variables found ({hint}): set state_owners in docs/design/gd.config.json, "
+              'e.g. {"state_owners": {"GameState": "scripts/game_state.gd"}}', file=sys.stderr)
+        sys.exit(2)
 
     edges = sorted({f"W {s} {v}" for s in systems for v in writes[s]} |
                    {f"R {s} {v}" for s in systems for v in reads[s]})
@@ -430,18 +489,26 @@ def main():
             print()
         return
 
-    writers, readers = defaultdict(set), defaultdict(set)
+    writers, readers, dwriters = defaultdict(set), defaultdict(set), defaultdict(set)
     for s in systems:
         for v in writes[s]:
             writers[v].add(s)
+            if v in direct_w.get(s, ()):
+                dwriters[v].add(s)
         for v in reads[s]:
             readers[v].add(s)
 
+    def contested(v):       # only direct writers: a UI that calls the rules is not another owner
+        return len(dwriters[v]) >= 4
+
     if a.json:
-        print(json.dumps({"tool": "system_map", "schema": 1, "root": root.as_posix(), "language": lang,
-                          "owners": {**so, **io},
+        print(json.dumps({"tool": "system_map", "schema": 2, "root": root.as_posix(), "language": lang,
+                          "owners": {**so, **io}, "notes": notes,
                           "state": {v: {"owner": state[v], "writers": sorted(writers[v]),
-                                        "readers": sorted(readers[v]), "contested": len(writers[v]) >= 4}
+                                        "direct_writers": sorted(dwriters[v]),
+                                        "via_calls": sorted(writers[v] - dwriters[v]),
+                                        "readers": sorted(readers[v]), "contested": contested(v),
+                                        "shared_name": v in shared}
                                     for v in sorted(state)},
                           "systems": {s: {"writes": sorted(writes[s]), "reads": sorted(reads[s])}
                                       for s in sorted(systems)}},
@@ -451,9 +518,10 @@ def main():
     if a.impact:
         q = a.impact
         if q in state:
-            W, R = sorted(writers[q]), sorted(readers[q])
+            D, V, R = sorted(dwriters[q]), sorted(writers[q] - dwriters[q]), sorted(readers[q])
             print(f"# Impact: `{q}` ({state[q]})\n")
-            print(f"**Writers ({len(W)}):** {', '.join(W) or '—'}\n")
+            print(f"**Writers ({len(D) + len(V)}):** {', '.join(D) or '—'}"
+                  + (f" · via calls: {', '.join(V)}" if V else "") + "\n")
             print(f"**Readers ({len(R)}):** {', '.join(R) or '—'}\n")
             print("Changing this variable's meaning/range affects every reader; "
                   "a new writer must respect every other writer's assumptions.")
@@ -477,15 +545,20 @@ def main():
     print(f"# System map — {root.name}\n")
     print(f"Owners: {owners} · {len(state)} state vars · {len(systems)} systems "
           f"({'incl. dialogues; ' if lang == 'gdscript' else ''}save systems hidden)\n")
-    print("| Variable | Owner | #W | Writers | #R | Readers |\n|---|---|---|---|---|---|")
-    for v in sorted(state, key=lambda x: (-len(writers[x]), x)):
+    for n in notes:
+        print(f"> note: {n}\n")
+    print("| Variable | Owner | #W | Writes directly | Writes via calls | #R | Readers |\n"
+          "|---|---|---|---|---|---|---|")
+    for v in sorted(state, key=lambda x: (-len(dwriters[x]), -len(writers[x]), x)):
         if not writers[v] and not readers[v]:
             continue
-        flag = " ⚠" if len(writers[v]) >= 4 else ""
-        print(f"| {v}{flag} | {state[v]} | {len(writers[v])} | {', '.join(sorted(writers[v]))} | "
+        flag = (" ⚠" if contested(v) else "") + (" ≈" if v in shared else "")
+        print(f"| {v}{flag} | {state[v]} | {len(dwriters[v])}+{len(writers[v] - dwriters[v])} | "
+              f"{', '.join(sorted(dwriters[v]))} | {', '.join(sorted(writers[v] - dwriters[v]))} | "
               f"{len(readers[v])} | {', '.join(sorted(readers[v]))} |")
     unused = sorted(v for v in state if not writers[v] and not readers[v])
-    print("\n⚠ = 4+ writers (contested: a new writer must agree on meaning/range with all others).")
+    print("\n#W = direct + via calls. ⚠ = 4+ direct writers (contested: a new writer must agree on meaning/range "
+          "with all others). ≈ = the field name is shared with another class (see notes).")
     print(f"\nDeclared but untouched outside owner/save: {', '.join(unused) or '—'}")
 
 

@@ -1,6 +1,6 @@
 ---
 name: gd-design-review
-description: Critical design review of an idea or change BEFORE it is built — impact on existing systems (who writes/reads the same state), conflicts with pillars and past decisions, overlap, scope vs current focus, and clear objections with severity. Use EVERY time the user proposes a gameplay/story/system idea or change ("I want to add…", "what about…", "idea…", "change X to Y", "what if"; in any language), before implementing any gameplay change, and after implementing one (post-change diff). Acts as the team's devil's advocate; never rubber-stamps.
+description: Critical design review of an idea or change BEFORE it is built — impact on existing systems (who writes/reads the same state), conflicts with pillars and past decisions, overlap, scope vs current focus, and clear objections with severity. Use EVERY time the user proposes a gameplay/story/system idea or change ("I want to add…", "should we add X", "what about…", "idea…", "change X to Y", "what if"; in any language), before implementing any gameplay change, and after implementing one (post-change diff). Acts as the team's devil's advocate; never rubber-stamps.
 ---
 
 # GD Design Review — the devil's advocate

@@ -45,8 +45,9 @@ def table_row(md, var):
     for line in md.splitlines():
         if line.startswith(f"| {var} ") or line.startswith(f"| {var} ⚠"):
             cells = [c.strip() for c in line.strip("|").split("|")]
-            return {"writers": set(filter(None, cells[3].split(", "))),
-                    "readers": set(filter(None, cells[5].split(", ")))}
+            return {"writers": set(filter(None, cells[3].split(", "))) | set(filter(None, cells[4].split(", "))),
+                    "direct": set(filter(None, cells[3].split(", "))),
+                    "readers": set(filter(None, cells[6].split(", ")))}
     return None
 
 
@@ -85,6 +86,38 @@ class SystemMapTest(unittest.TestCase):
             self.assertIn("## Added (0)", run(SYSTEM_MAP, FIXTURE, "--diff", snap))
 
 
+class SystemMapZeroConfigTest(unittest.TestCase):
+    """A game with no gd.config.json whose autoload holds state in typed containers."""
+    FIX = REPO / "tests" / "fixtures" / "container_game"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.map = json.loads(run(SYSTEM_MAP, cls.FIX, "--json"))
+        cls.state = cls.map["state"]
+
+    def test_owners_auto_detected_from_autoload_and_typed_vars(self):
+        self.assertEqual(self.map["owners"], {"Game": "core/game.gd", "RunState": "core/run_state.gd"})
+        self.assertEqual(len(self.map["notes"]), 3)
+        self.assertNotIn("BattleState", self.map["owners"])
+
+    def test_same_name_field_of_another_class_is_excluded_when_typed(self):
+        seen = self.state["seen"]
+        self.assertTrue(seen["shared_name"])
+        self.assertEqual(seen["direct_writers"], ["Bandits", "Run"])   # Battle: b: BattleState, bs := new()
+        self.assertEqual(seen["via_calls"], ["screen"])
+
+    def test_direct_and_via_in_markdown(self):
+        md = run(SYSTEM_MAP, self.FIX)
+        self.assertIn("| seen ≈ | RunState | 2+1 | Bandits, Run | screen |", md)
+        self.assertIn("auto-detected", md)
+
+    def test_no_state_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "project.godot").write_bytes(b"config_version=5\n")
+            (Path(d) / "main.gd").write_bytes(b"extends Node\nvar x = 1\n")
+            self.assertEqual(run_rc(SYSTEM_MAP, d)[0], 2)
+
+
 class SystemMapTsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -98,7 +131,9 @@ class SystemMapTsTest(unittest.TestCase):
     def test_writes_through_aliases_and_one_hop_calls(self):
         self.assertEqual(self.state["gold"]["writers"], ["battle", "menu", "rules", "shop"])
         self.assertEqual(self.state["gold"]["readers"], ["hud"])  # `as GameState` alias
-        self.assertTrue(self.state["gold"]["contested"])
+        self.assertEqual(self.state["gold"]["direct_writers"], ["rules", "shop"])
+        self.assertEqual(self.state["gold"]["via_calls"], ["battle", "menu"])
+        self.assertFalse(self.state["gold"]["contested"])   # 2 direct writers; UI callers are not owners
         self.assertEqual(self.state["morale"]["writers"], ["rules", "shop"])   # menu is 2 hops away
 
     def test_nested_index_mutator_and_instance_writes(self):
@@ -770,6 +805,58 @@ class ShaderAuditTest(unittest.TestCase):
         self.assertEqual(run_rc(SHADER_AUDIT, g, "--images", g)[0], 2)          # images need a palette
         (g / "not.png").write_bytes(b"hello")
         self.assertEqual(run_rc(SHADER_AUDIT, g, "--palette", g / "palette.hex", "--images", g / "not.png")[0], 2)
+
+
+class ShaderAuditEnginesTest(unittest.TestCase):
+    UNITY = REPO / "tests" / "fixtures" / "shaders" / "unity_game"
+    WEB = REPO / "tests" / "fixtures" / "shaders" / "web_game"
+
+    def audit(self, target, *extra):
+        rc, out = run_rc(SHADER_AUDIT, target, "--json", *extra)
+        res = json.loads(out)
+        return rc, res, [(i["code"], i["path"], i["line"]) for i in res["problems"]], \
+            [(i["code"], i["path"], i["line"]) for i in res["notes"]]
+
+    def copy(self, src):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        shutil.copytree(src, d / "g")
+        return d / "g"
+
+    def test_unity_texture_import_settings(self):
+        rc, _, probs, notes = self.audit(self.UNITY)
+        self.assertEqual(rc, 1)
+        hero = "Assets/Sprites/hero.png.meta"
+        self.assertEqual(probs, [("unity-filter", hero, 12)])                  # tile clean, Library skipped,
+        self.assertEqual(notes, [("mipmaps", hero, 8), ("compression", hero, 16)])  # non-texture metas ignored
+
+    def test_unity_smooth_style_only_flags_lookup_textures(self):
+        g = self.copy(self.UNITY)
+        (g / "docs/design/gd.config.json").write_bytes(b'{"shaders": {"style": "smooth"}}')
+        rc, _, probs, notes = self.audit(g)
+        self.assertEqual((rc, probs, notes), (0, [], []))
+        meta = (g / "Assets/Sprites/hero.png.meta").read_bytes()
+        (g / "Assets/Sprites/lut_night.png.meta").write_bytes(meta)
+        rc, _, probs, _ = self.audit(g)
+        self.assertEqual(probs, [("unity-filter", "Assets/Sprites/lut_night.png.meta", 12)])
+
+    def test_web_filter_and_canvas_smoothing(self):
+        rc, _, probs, notes = self.audit(self.WEB)
+        self.assertEqual(rc, 1)
+        self.assertEqual(probs, [("linear-filter", "render.js", 2)])         # commented call in main.js ignored
+        self.assertEqual(notes, [("canvas-smoothing", "main.js", 2), ("canvas-smoothing", "index.html", 3)])
+        g = self.copy(self.WEB)
+        (g / "render.js").write_bytes((g / "render.js").read_bytes().replace(b"gl.LINEAR", b"gl.NEAREST"))
+        (g / "main.js").write_bytes((g / "main.js").read_bytes() + b"ctx.imageSmoothingEnabled = false;\n")
+        (g / "style.css").write_bytes(b"canvas { image-rendering: pixelated; }\n")
+        rc, _, probs, notes = self.audit(g, "--strict")
+        self.assertEqual((rc, probs, notes), (0, [], []))
+
+    def test_web_smooth_style_is_not_checked(self):
+        g = self.copy(self.WEB)
+        (g / "docs/design/gd.config.json").write_bytes(b'{"shaders": {"style": "smooth"}}')
+        rc, _, probs, notes = self.audit(g, "--strict")
+        self.assertEqual((rc, probs, notes), (0, [], []))                    # web code alone is a valid target
 
 
 class InstallTest(unittest.TestCase):

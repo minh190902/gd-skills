@@ -2,6 +2,22 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.6.0] - 2026-11-26
+
+Practical fixes from an evaluation of the skill set (router test, blind A/B against no skill, scripts run on a real game): tools that work with zero config, fewer false alarms, more engines, and steps that send the agent into the code instead of stopping at a tool's output.
+
+### Added
+- `shader_audit.py`: Unity projects (texture import `.meta`: `unity-filter` for Bilinear/Trilinear in a pixel game or on a lookup texture, `mipmaps`, `compression` on palette-locked textures) and web games (`linear-filter` for WebGL `LINEAR`, `canvas-smoothing` when neither `imageSmoothingEnabled = false` nor `image-rendering: pixelated` is set). `Library`, `Temp`, `dist`, `build` excluded by default.
+- Shader recipes: 3D counterparts (post-process palette lock, toon bands in the light function, per-instance state uniforms, inverted-hull outline, alpha-clip dissolve, pixel-art 3D).
+- gd-shaders Workflow B: trace every uniform and modulate setter in game code (two features driving one uniform), and check the LUT data itself (collapsed steps, hue jumps).
+- gd-originality: check names, titles, customs, objects and institutions against the setting's **period**, not only its culture.
+- gd-ux-audit: "look-alike states" floor (every state side by side in grayscale and color-blind filters, stacked effects count as states); description covers accessibility.
+- gd-core principle: a tool's output is where reading starts, not where it ends.
+
+### Changed
+- `system_map.py` works without config on Godot: autoloads holding state become owners, and classes they hold in typed vars become instance owners (both listed as notes). Exits 2 with a hint when it finds no state. Writers are split into **direct** and **via calls** (JSON schema 2: `direct_writers`, `via_calls`, `notes`, `shared_name`); `contested` counts direct writers only. A field name shared by several classes is marked ≈, and writes through a receiver typed as another class are no longer counted.
+- Routing: "should we add X" goes to gd-design-review (removed from gd-core); dialogue whose worry is generic lines goes to gd-originality; look-alike states and color-blind checks go to gd-ux-audit.
+
 ## [0.5.0] - 2026-11-26
 
 Shaders: multiply art by shader instead of drawing every variant, without breaking the art style.

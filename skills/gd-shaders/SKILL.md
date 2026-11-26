@@ -15,14 +15,14 @@ A shader does not make the source art better. It multiplies whatever quality the
 - Existing shaders and the scenes that use them. Read them before proposing a new one: two shaders that each remap colors in a different way is how a style drifts.
 
 ## Tool: the shader audit
-`<skill_dir>` is the directory containing this skill. TARGET is the game root (a Godot project, or any folder with text shaders).
+`<skill_dir>` is the directory containing this skill. TARGET is the game root: a Godot project, a Unity project (it reads texture import settings in `.meta` files), a web game (WebGL filters, canvas smoothing), or any folder with text shaders.
 ```bash
 python -I <skill_dir>/scripts/shader_audit.py <game_root>                          # shaders + texture filter settings
 python -I <skill_dir>/scripts/shader_audit.py <game_root> --images shots/ a.png    # + rendered PNGs vs the palette
 python -I <skill_dir>/scripts/shader_audit.py <game_root> --palette pal.hex --json --strict
 ```
-- Problems (exit 1): a lookup texture not filtered nearest (`lut-filter`), linear filtering in a pixel game (`linear-filter`), colors compared with `==` (`color-equality`), a literal output color outside the palette (`off-palette`), a pixel game whose project default filter is linear and nothing sets nearest (`filter-default`), image pixels outside the palette (`off-palette-pixels`).
-- Notes (exit 1 only with `--strict`): key colors in `distance()` outside the palette, `mix`/`smoothstep`/modulate on the output (`blend`), samplers with no filter hint, nearest set only in code, semi-transparent pixels in pixel art.
+- Problems (exit 1): a lookup texture not filtered nearest (`lut-filter`), linear filtering in a pixel game (`linear-filter`; for Unity texture imports `unity-filter`), colors compared with `==` (`color-equality`), a literal output color outside the palette (`off-palette`), a pixel game whose project default filter is linear and nothing sets nearest (`filter-default`), image pixels outside the palette (`off-palette-pixels`).
+- Notes (exit 1 only with `--strict`): key colors in `distance()` outside the palette, `mix`/`smoothstep`/modulate on the output (`blend`), samplers with no filter hint, nearest set only in code, semi-transparent pixels in pixel art, Unity mipmaps or compression on pixel or palette textures (`mipmaps`, `compression`), a web canvas with smoothing left on (`canvas-smoothing`).
 - Configuration lives in the `shaders` object of `docs/design/gd.config.json` (`style`, `palette`, `lookup_names`, `paths`, `exclude`, `tolerance`, `image_tolerance`); the script's docstring lists them. The palette can be a PNG (every color in it, so a LUT texture works), `.hex`, `.gpl` or `.json`. Setting a palette declares the game palette-locked.
 - What it cannot see: shader code kept inside strings in scripts, colors computed at run time, colors set from game code (modulate, uniforms). That is why the final check is a **rendered screenshot** through `--images`: the audit of the source catches the cause early, the image check catches everything that reaches the screen.
 
@@ -78,19 +78,22 @@ The source asset has to carry the information the shader needs. Decide this befo
 7. Set `shaders` in `gd.config.json` (style and palette) so the audit enforces the style from the first shader on.
 
 ## 5. Workflow B — review or debug shaders
-1. Run `shader_audit.py <game_root>`. Fix problems first; read every note and decide it, do not just silence it.
-2. For a palette-locked game, render a screenshot of each state and time of day (or capture the viewport in a test) and run `--images` on them. A clean source audit with dirty images means a blend happens at run time: modulate, a tint set from code, a post-process.
-3. Typical causes, in order of how often they appear:
+1. Run `shader_audit.py <game_root>`. Fix problems first; read every note and decide it, do not just silence it. The audit only sees shader files: it is the start of the review, not the review.
+2. **Trace every input from game code.** For each uniform and for modulate/vertex color, search the scripts for who sets it, when, and whether something else sets it again (a light or shadow update every frame, a state change, a tween). Write the table: input → setters → what each setter means. The serious bugs live here: two features driving one uniform (shadow and "already acted" both writing a darkness step, so one erases the other), a tint applied by code after the shader's remap, a timer in seconds that looks different at 30 and 60 fps.
+3. **Check the data the shader relies on.** For a LUT, decode it and look at each column across rows: entries that collapse (two steps giving the same color), jumps to a different hue, near-duplicate palette colors that a nearest-color search can confuse. For sprites, check they stay in the palette and keep a transparent margin if an outline is planned.
+4. For a palette-locked game, render a screenshot of each state and time of day (or capture the viewport in a test) and run `--images` on them. A clean source audit with dirty images means a blend happens at run time: modulate, a tint set from code, a post-process.
+5. Typical causes, in order of how often they appear:
    - Linear filtering somewhere (a viewport, a texture import, a sampler without a hint) → blur and new colors on every edge.
    - A grade or tint applied **after** the palette remap → each lit pixel becomes a new color. Move the grade into the LUT (a row per time of day) or remap again after it.
    - Modulate or vertex color multiplying the shader output → same effect. Feed the state to the shader as a uniform instead and remap.
    - A hard-coded color picked by eye → use the palette entry, or read it from the LUT.
    - Exact `==` on colors → fails at random. Compare with a small distance or compare indices.
-4. Report like this:
+6. Report like this:
 
 ```
 Shader audit — <game> (<style>, <N> palette colors)
 Problems: <count> — <path:line> <code>: <one line> → <fix>
+Inputs traced: <uniform/modulate> ← <setters> · conflicts: <none | which states overwrite which>
 Notes decided: <path:line> <code>: keep (reason) | fix (how)
 Image check: <files> · <off-palette pixels> · <worst file>
 Next: <one step>

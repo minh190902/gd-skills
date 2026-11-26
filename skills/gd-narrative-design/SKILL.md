@@ -1,6 +1,6 @@
 ---
 name: gd-narrative-design
-description: Narrative design for branching, consequence-driven games — choice & consequence tables, flag payoff audits, character arcs, chapter/quest structure, ludonarrative and agency checks. Use when writing or reviewing dialogue, adding choices, planning story or character arcs, checking "do our choices matter", designing quests/events, or before/after editing .dialogue files. Includes dialogue_audit.py for Godot Nathan Hoad Dialogue Manager (unused flags, unreachable branches, broken jumps, orphan titles).
+description: Narrative design for branching, consequence-driven games — choice & consequence tables, flag payoff audits, character arcs, chapter/quest structure, ludonarrative and agency checks. Use when structuring or reviewing dialogue (when the main worry is that the lines or names sound generic, use gd-originality for their content), adding choices, planning story or character arcs, checking "do our choices matter", designing quests/events, or before/after editing .dialogue files. Includes dialogue_audit.py for Godot Nathan Hoad Dialogue Manager (unused flags, unreachable branches, broken jumps, orphan titles).
 ---
 
 # GD Narrative Design

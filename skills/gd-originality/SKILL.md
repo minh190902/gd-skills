@@ -93,7 +93,7 @@ Do this once per game, at Concept or when the log is empty, then add to it as re
 
 **Story, twists, quests.** Name the default twist of the genre and the default *delivery* (a cutscene speech, a found diary). Prefer a twist the player sees happen in play (a character acting differently, a rule or a resource changing) to one they are told. When a twist costs the player something, plant a sign before it that a careful player could notice, so it feels fair rather than arbitrary. Check the log for the kind of twist used last.
 
-**Characters and names.** A default name is made from the two most obvious words of the genre. Take names from how the people of the setting name things (trades, places, family order, nicknames), not from a list of objects found in the place. Vary the stock: names that all come from one source (sea words, old trades, small towns) become a default of their own.
+**Characters and names.** A default name is made from the two most obvious words of the genre. Take names from how the people of the setting name things (trades, places, family order, nicknames), not from a list of objects found in the place. In a historical setting, use the naming system of that period, not the best-known one of the culture. Vary the stock: names that all come from one source (sea words, old trades, small towns) become a default of their own.
 
 **Setting and world detail.** Use what someone who lived there would know from a normal week: what is sold at the market, what everyone complains about, what is broken and never fixed, how people greet each other. Leave out what an outsider lists first: the famous landmark, the national dish, the costume, the best-known event. For a real or historical setting, every object and custom needs checking for the place and period (a later-era object is a default *and* an error): look it up with the tools you have (search, the project's research docs, sources the user gave); whatever you cannot verify, mark "unverified" in the work and list it for the user. If you do not know enough real daily detail, use less of it rather than filling the gap with the famous parts.
 
@@ -127,6 +127,7 @@ If a new answer shares its main move with a recent logged move, it is a default 
 3. Can I say why it fits here in one sentence, using a fact about this game? If not, it has no reason.
 4. Did I break a convention the player needs, or a project rule? If yes, put it back.
 5. Does it repeat a recent move (`check`)? If yes, change the kind of move or state the reason.
+6. For a real or historical setting: is every name, title, custom, object and institution right for that place **and that period**? Naming systems change over time (whether people had surnames, courtesy names, numbered or birth-order names, patronymics), as do ranks, exams, money, food crops and tools. Check each one; fix what is wrong and mark "unverified" what you could not check. Plausible for the culture but from another century is still an error.
 
 ## Rules of conduct
 - The user decides. If they ask for the plain, standard or expected version, give it: this skill is for choices left open, not for overriding requests.

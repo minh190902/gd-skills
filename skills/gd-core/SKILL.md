@@ -1,6 +1,6 @@
 ---
 name: gd-core
-description: Game design lens, project setup and router for the gd-* skills. Use whenever a request involves game design thinking rather than pure coding — brainstorming a mechanic or system, "should we add X", "why is this not fun", choosing between design options, defining pillars or the core loop, writing a 1-pager/concept — and when a game has no docs/design/PROJECT.md yet (set it up). Routes to gd-pipeline (stage, next step, gates), gd-status, gd-design-review, gd-unstuck, gd-feature-spec, gd-feature-audit, gd-narrative-design, gd-economy-balance, gd-pacing-progression, gd-ux-audit, gd-originality, gd-shaders, gd-playtest, gd-game-analysis, gd-production-plan, gd-go-to-market.
+description: Game design lens, project setup and router for the gd-* skills. Use whenever a request involves game design thinking rather than pure coding — brainstorming a mechanic or system with no concrete proposal yet, "why is this not fun", choosing between design options, defining pillars or the core loop, writing a 1-pager/concept — and when a game has no docs/design/PROJECT.md yet (set it up). A concrete proposal ("should we add X", "I want to add X") goes to gd-design-review first. Routes to gd-pipeline (stage, next step, gates), gd-status, gd-design-review, gd-unstuck, gd-feature-spec, gd-feature-audit, gd-narrative-design, gd-economy-balance, gd-pacing-progression, gd-ux-audit, gd-originality, gd-shaders, gd-prototype, gd-playtest, gd-game-analysis, gd-production-plan, gd-go-to-market.
 ---
 
 # GD Core — design lens, project setup, routing
@@ -134,4 +134,5 @@ Use when creating a new game or redefining pillars: [references/pillars-and-conc
 - **Prototype the risky part first.** A minimal spec of about 1 page, build a rough version, observe, then write the full spec.
 - **Analysis must lead to action:** end with concrete changes that can be written as sprint tickets.
 - **Recommend one option**; don't ramble through a list.
+- **A tool's output is where reading starts, not where it ends.** The bundled scripts find what a regex can see. Before concluding, open the code paths the request actually touches (who sets the value, who overrides it, what runs every frame) and look for the game-specific trap the checklist cannot know. In tests, answers that only followed the checklist missed the most important bug that a plain code read found.
 - Write design docs in the language the user works in, keeping standard English game-design terms.

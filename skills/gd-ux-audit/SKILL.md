@@ -1,6 +1,6 @@
 ---
 name: gd-ux-audit
-description: Audit the UX of an existing game screen or flow — clarity mapping, user-flow step count, feedback gaps, affordance, cognitive load, failure types, severity-rated findings (S1–S4) with concrete fixes. Use when the user says a screen is confusing or cluttered, "players don't notice X", "too many taps/clicks", before polishing a screen, or after a playtest reveals hesitation. This skill evaluates and fixes existing UI; for brand-new screens use the project's UI design workflow if it has one.
+description: Audit the UX of an existing game screen or flow — clarity mapping, user-flow step count, feedback gaps, affordance, cognitive load, failure types, severity-rated findings (S1–S4) with concrete fixes. Use when the user says a screen is confusing or cluttered, "players don't notice X", states or signals look alike, color-blind or other accessibility concerns (contrast, text size, color-only cues, input remapping), "too many taps/clicks", before polishing a screen, or after a playtest reveals hesitation. This skill evaluates and fixes existing UI; for brand-new screens use the project's UI design workflow if it has one.
 ---
 
 # GD UX Audit
@@ -61,6 +61,7 @@ Measurable floors (from platform accessibility guidelines; raise them if PROJECT
 | Body text size | about 18 px at 1080p on PC/monitor, about 26 px on TV/console; scalable up to 200% |
 | Contrast | 4.5:1 for text, 3:1 for large text and key icons |
 | Color | never the only carrier of a state (add icon, shape or text) |
+| Look-alike states | put every visual state of one object side by side (normal, selected, acted, disabled, hit, in shadow) and view them in grayscale and with a protanopia/deuteranopia filter: each pair must still differ, by more than one shade step. Effects that stack (a shadow on an already-dimmed unit) count as their own state |
 | Touch targets | at least about 9 mm (≈ 44–48 dp) |
 | Flashing | at most 3 flashes per second; offer reduced shake/flash options |
 | Localization room | text boxes survive about 30% longer strings (e.g. German) |
