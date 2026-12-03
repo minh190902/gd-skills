@@ -859,6 +859,289 @@ class ShaderAuditEnginesTest(unittest.TestCase):
         self.assertEqual((rc, probs, notes), (0, [], []))                    # web code alone is a valid target
 
 
+PIXEL_CHECK = REPO / "skills" / "gd-pixel-art" / "scripts" / "pixel_check.py"
+COMPARE_SHEET = REPO / "skills" / "gd-pixel-art" / "scripts" / "compare_sheet.py"
+INK = (20, 18, 24, 255)
+CLEAR = (0, 0, 0, 0)
+
+
+def px_sprite(w, h, seed, ncol=14, bg=None):
+    """Deterministic pixel-art-like sprite at 1:1: flat-shaded ellipses, a few single highlights, ink outline."""
+    import random
+    rnd = random.Random(seed)
+    pal = [(rnd.randrange(30, 230), rnd.randrange(30, 230), rnd.randrange(30, 230), 255) for _ in range(ncol)]
+    rows = [[bg or CLEAR] * w for _ in range(h)]
+    for _ in range(9):
+        cx, cy = rnd.uniform(w * .25, w * .75), rnd.uniform(h * .2, h * .85)
+        rx, ry = rnd.uniform(3, w * .25), rnd.uniform(3, h * .25)
+        c = rnd.randrange(ncol - 2)
+        for y in range(h):
+            for x in range(w):
+                if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1:
+                    rows[y][x] = pal[c + (1 if (x - cx) + (y - cy) > rx * 0.3 else 0)]
+    for _ in range(w * h // 60):
+        x, y = rnd.randrange(w), rnd.randrange(h)
+        if rows[y][x][3]:
+            rows[y][x] = pal[-1]
+    out = [r[:] for r in rows]
+    for y in range(h):
+        for x in range(w):
+            if not rows[y][x][3] and any(0 <= x + dx < w and 0 <= y + dy < h and rows[y + dy][x + dx][3]
+                                         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                out[y][x] = INK
+    return out
+
+
+def px_scale(rows, r):
+    """Nearest-neighbour resize by any factor (whole or not)."""
+    h, w = len(rows), len(rows[0])
+    return [[rows[min(h - 1, int(y / r))][min(w - 1, int(x / r))] for x in range(int(w * r))]
+            for y in range(int(h * r))]
+
+
+def px_ai_like(rows, r, seed):
+    """Soft, uneven 'pixels' like an AI image: non-integer upscale, 3x3 box blur, small noise."""
+    import random
+    rnd = random.Random(seed)
+    up = px_scale(rows, r)
+    h, w = len(up), len(up[0])
+    out = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            acc, n = [0, 0, 0, 0], 0
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if 0 <= x + dx < w and 0 <= y + dy < h:
+                        p = up[y + dy][x + dx]
+                        n += 1
+                        for i in range(4):
+                            acc[i] += p[i]
+            row.append(tuple(min(255, max(0, v // n + (rnd.randint(-6, 6) if i < 3 else 0)))
+                             for i, v in enumerate(acc)))
+        out.append(row)
+    return out
+
+
+def px_colors(rows):
+    return len({p[:3] for r in rows for p in r if p[3]})
+
+
+class PixelCheckTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = cls.dir = Path(cls.tmp.name)
+        cls.sprite = px_sprite(48, 48, 1)
+        write_png(d / "clean.png", cls.sprite)
+        write_png(d / "x3.png", px_scale(cls.sprite, 3))
+        write_png(d / "x2_5.png", px_scale(cls.sprite, 2.5))
+        write_png(d / "x1_5.png", px_scale(cls.sprite, 1.5))
+        write_png(d / "ai.png", px_ai_like(px_sprite(64, 64, 2, bg=(200, 190, 170, 255)), 6.7, 2))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def check(self, *args):
+        code, out = run_rc(PIXEL_CHECK, *args, "--json")
+        return code, json.loads(out)
+
+    def codes(self, report, kind="problems"):
+        return [i["code"] for img in report["images"] for i in img[kind]]
+
+    def test_clean_art_at_1x_and_whole_scale(self):
+        code, rep = self.check(self.dir / "clean.png")
+        self.assertEqual(code, 0, rep)
+        self.assertEqual(rep["tool"], "pixel_check")
+        self.assertEqual(rep["images"][0]["grid"]["scale"], 1)
+        code, rep = self.check(self.dir / "x3.png")
+        self.assertEqual(code, 0, rep)
+        img = rep["images"][0]
+        self.assertEqual(img["grid"]["scale"], 3)
+        self.assertEqual(img["grid"]["bad_cells_pct"], 0.0)
+        self.assertEqual(img["art_size"], [48, 48])
+        self.assertEqual(img["colors"], px_colors(self.sprite))
+
+    def test_non_integer_resizes_are_caught(self):
+        for name in ("x2_5.png", "x1_5.png"):
+            code, rep = self.check(self.dir / name)
+            self.assertEqual(code, 1, name)
+            self.assertIn("non-uniform-grid", self.codes(rep), name)
+
+    def test_unfixed_ai_image(self):
+        code, rep = self.check(self.dir / "ai.png")
+        self.assertEqual(code, 1)
+        self.assertIn("non-uniform-grid", self.codes(rep))
+        self.assertIn("too-many-colors", self.codes(rep, "notes"))     # no cap set, thousands of colours
+
+    def test_expected_scale_mismatch(self):
+        code, rep = self.check(self.dir / "x3.png", "--scale", "2")
+        self.assertEqual(code, 1)
+        self.assertIn("non-uniform-grid", self.codes(rep))
+        self.assertEqual(self.check(self.dir / "x3.png", "--scale", "3")[0], 0)
+
+    def test_smeared_cells_in_a_whole_grid(self):
+        rows = [r[:] for r in px_scale(self.sprite, 3)]
+        for y in range(0, len(rows), 3):                        # one odd pixel in many 3x3 cells
+            for x in range(0, len(rows[0]), 9):
+                if rows[y][x][3]:
+                    rows[y][x] = (rows[y][x][0] ^ 0x60, rows[y][x][1], rows[y][x][2], 255)
+        with tempfile.TemporaryDirectory() as d:
+            write_png(Path(d) / "smeared.png", rows)
+            code, rep = self.check(Path(d) / "smeared.png", "--scale", "3")
+            self.assertEqual(code, 1)
+            self.assertIn("non-uniform-grid", self.codes(rep))
+            self.assertGreater(rep["images"][0]["grid"]["bad_cells_pct"], 2.0)
+
+    def test_partial_alpha_and_rule_that_allows_it(self):
+        rows = [r[:] for r in self.sprite]
+        rows[0][0] = (10, 10, 10, 128)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "art" / "shadows").mkdir(parents=True)
+            write_png(root / "art" / "shadows" / "soft.png", rows)
+            code, rep = self.check(root / "art")
+            self.assertEqual(code, 1)
+            self.assertEqual(self.codes(rep), ["partial-alpha"])
+            (root / "docs" / "design").mkdir(parents=True)
+            (root / "docs" / "design" / "gd.config.json").write_text(json.dumps(
+                {"pixel_art": {"rules": [{"match": "*shadows/*", "allow_partial_alpha": True}]}}), encoding="utf-8")
+            code, rep = self.check(root / "art")
+            self.assertEqual(code, 0, rep)
+            self.assertTrue(rep["config"].endswith("gd.config.json"))
+
+    def test_colour_cap_per_image_and_per_tile(self):
+        code, rep = self.check(self.dir / "clean.png", "--max-colors", "5")
+        self.assertEqual(code, 1)
+        self.assertIn("too-many-colors", self.codes(rep))
+        flat = [[(40, 90, 40, 255)] * 16 for _ in range(16)]
+        busy = [[(10 * x, 7 * y, 100, 255) for x in range(16)] for y in range(16)]
+        sheet = [flat[y] + busy[y] for y in range(16)]          # tile 0 has 1 colour, tile 1 has 256
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "tiles.png", sheet)
+            (root / "gd.config.json").write_text(json.dumps(
+                {"pixel_art": {"scale": 1, "rules": [{"match": "tiles*", "max_colors": 12, "tile": 16}]}}),
+                encoding="utf-8")
+            code, rep = self.check(root / "tiles.png")
+            self.assertEqual(code, 1)
+            self.assertIn("too-many-colors", self.codes(rep))
+            self.assertEqual(rep["images"][0]["tiles_over_cap"], 1)
+
+    def test_orphans_note_fails_only_with_strict(self):
+        import random
+        rnd = random.Random(5)
+        base = [(70 + 9 * i, 120 + 5 * i, 60, 255) for i in range(8)]               # 8 shades at random
+        speckled = [[rnd.choice(base) for _ in range(40)] for _ in range(40)]
+        with tempfile.TemporaryDirectory() as d:
+            write_png(Path(d) / "speckled.png", speckled)
+            code, rep = self.check(Path(d) / "speckled.png", "--scale", "1")
+            self.assertEqual(code, 0, rep)
+            self.assertIn("orphans", self.codes(rep, "notes"))
+            self.assertEqual(run_rc(PIXEL_CHECK, Path(d) / "speckled.png", "--scale", "1", "--strict")[0], 1)
+
+    def test_folder_scan_and_text_output(self):
+        code, out = run_rc(PIXEL_CHECK, self.dir)
+        self.assertEqual(code, 1)
+        self.assertIn("[non-uniform-grid]", out)
+        self.assertIn("fix:", out)
+        self.assertRegex(out, r"\d+ problems · \d+ notes")
+
+    def test_exit_2_cases(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertEqual(run_rc(PIXEL_CHECK, root / "missing.png")[0], 2)
+            self.assertEqual(run_rc(PIXEL_CHECK, root)[0], 2)                         # no PNG in the folder
+            (root / "fake.png").write_bytes(b"not a png")
+            code, out = run_rc(PIXEL_CHECK, root / "fake.png", "--json")
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(out)["tool"], "pixel_check")
+            (root / "fake.png").unlink()
+            write_png(root / "ok.png", self.sprite)
+            (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"max_colour": 5}}), encoding="utf-8")
+            self.assertEqual(run_rc(PIXEL_CHECK, root / "ok.png")[0], 2)                # unknown key
+
+
+class CompareSheetTest(unittest.TestCase):
+    def read(self, path):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pixel_check_for_tests", PIXEL_CHECK)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.read_png(Path(path))
+
+    def test_sheet_layout_letters_and_nearest_zoom(self):
+        a = [[(200, 30, 30, 255)] * 4 for _ in range(4)]
+        b = [[(30, 30, 200, 255)] * 6 for _ in range(2)]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "a.png", a)
+            write_png(root / "b.png", b)
+            code, out = run_rc(COMPARE_SHEET, root / "sheet.png", root / "a.png", root / "b.png",
+                               "--zoom", "1,3", "--bg", "ffffff", "--json")
+            self.assertEqual(code, 0, out)
+            rep = json.loads(out)
+            self.assertEqual(rep["tool"], "compare_sheet")
+            self.assertEqual([c["label"] for c in rep["columns"]], ["A", "B"])
+            w, h, rows = self.read(root / "sheet.png")
+            self.assertEqual([w, h], rep["size"])
+            colours = {p[:3] for r in rows for p in r}
+            self.assertEqual(colours, {(255, 255, 255), (200, 30, 30), (30, 30, 200), (17, 17, 17)})
+            red = [(x, y) for y in range(h) for x in range(w) if rows[y][x][:3] == (200, 30, 30)]
+            self.assertEqual(len(red), 16 + 16 * 9)                                     # x1 and x3, never smoothed
+            ink_rows = [y for y in range(h) if any(rows[y][x][:3] == (17, 17, 17) for x in range(w))]
+            self.assertGreater(max(ink_rows), max(y for _, y in red))                    # letters under the art
+
+    def test_dark_background_gets_light_letters_and_custom_labels(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "a.png", [[(200, 30, 30, 255)] * 3] * 3)
+            write_png(root / "b.png", [[(30, 200, 30, 255)] * 3] * 3)
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", root / "b.png",
+                               "--bg", "101010", "--labels", "now,b2", "--json")
+            self.assertEqual(code, 0, out)
+            self.assertEqual([c["label"] for c in json.loads(out)["columns"]], ["NOW", "B2"])
+            _, _, rows = self.read(root / "s.png")
+            self.assertIn((238, 238, 238), {p[:3] for r in rows for p in r})
+
+    def test_near_identical_options_and_too_many(self):
+        base = px_sprite(32, 32, 3)
+        twin = [r[:] for r in base]
+        twin[10][10] = (1, 2, 3, 255)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "a.png", base)
+            write_png(root / "b.png", twin)
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", root / "b.png", "--json")
+            self.assertEqual(code, 1)
+            self.assertEqual([p["code"] for p in json.loads(out)["problems"]], ["near-identical"])
+            self.assertTrue((root / "s.png").exists())                                 # written anyway
+            others = []
+            for i in range(5):
+                write_png(root / f"o{i}.png", px_sprite(16, 16, 10 + i))
+                others.append(root / f"o{i}.png")
+            code, out = run_rc(COMPARE_SHEET, root / "s5.png", *others, "--zoom", "1", "--json")
+            self.assertEqual(code, 0, out)
+            self.assertEqual([n["code"] for n in json.loads(out)["notes"]], ["too-many-options"])
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s5.png", *others, "--zoom", "1", "--strict")[0], 1)
+
+    def test_exit_2_cases(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "a.png", [[(1, 2, 3, 255)] * 2] * 2)
+            (root / "bad.png").write_bytes(b"nope")
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", root / "bad.png")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "missing.png")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", "--zoom", "0")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", "--bg", "zz")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.txt", root / "a.png")[0], 2)
+            write_png(root / "big.png", [[(1, 2, 3, 255)] * 1200] * 2)
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "big.png", "--zoom", "8", "--json")
+            self.assertEqual(code, 2)
+            self.assertIn("limit", json.loads(out)["error"])
+
+
 class InstallTest(unittest.TestCase):
     def test_install_and_init_are_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
@@ -869,7 +1152,7 @@ class InstallTest(unittest.TestCase):
             for _ in range(2):
                 run(INSTALL, "--target", repo, "--init", game)
             skills = sorted(p.name for p in (repo / ".claude" / "skills").iterdir() if p.is_dir())
-            self.assertEqual(len(skills), 18)
+            self.assertEqual(len(skills), 19)
             self.assertTrue((game / "docs" / "design" / "PROJECT.md").exists())
             self.assertTrue((game / "docs" / "design" / "ROADMAP.md").exists())
             self.assertFalse((game / "docs" / "design" / "CLAUDE.snippet.md").exists())
@@ -943,7 +1226,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_catches_new_skill_missing_from_routing_and_readme(self):
         with tempfile.TemporaryDirectory() as d:
-            root = self.broken_copy(d, "README.md", "A set of 18 skills", "A set of 19 skills")
+            root = self.broken_copy(d, "README.md", "A set of 19 skills", "A set of 20 skills")
             new = root / "skills" / "gd-newthing"
             new.mkdir()
             new.joinpath("SKILL.md").write_bytes(

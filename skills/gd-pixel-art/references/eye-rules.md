@@ -1,0 +1,104 @@
+# Eye rules by asset family
+
+Each rule is a check the owner applied by eye, with a short reason. Walk the list for the family you touched, at 1x and x4-x6, alone and in composite, at every target resolution. Numbers are starting points, tune per game. A rule the game's art bible overrides is the art bible's call.
+
+## Contents
+- [Every family](#every-family)
+- [Ground and terrain](#ground-and-terrain)
+- [Vegetation](#vegetation)
+- [Buildings and props](#buildings-and-props)
+- [Units and animation](#units-and-animation)
+- [Portraits](#portraits)
+- [Effects and lighting](#effects-and-lighting)
+- [Scene and cover art](#scene-and-cover-art)
+- [Whole-screen composite](#whole-screen-composite)
+
+## Every family
+- [ ] **Scale ruler.** Measured against the person height and camera angle of the game. Why: objects drawn at "what fits the tile" made doors too small and arrows look like rockets.
+- [ ] **Same voice as the approved sibling:** shading steps, light direction, outline, brightness band, detail level. Why: "pretty alone, out of place together" was the most frequent rejection.
+- [ ] **Just enough detail to tell apart.** Count colours; over the family cap usually means over-detailed. Why: owners asked to remove detail far more often than to add it.
+- [ ] **Parts read as what they are** at x4-x6 and at 1x.
+- [ ] **Grounded:** nothing floats; contact shadow where it touches the ground.
+- [ ] **No accidental pattern:** even rows, stripes at a fixed interval, the same instance repeated side by side.
+- [ ] **Whole pixels, alpha 0 or 255**, no stray single pixels that mean nothing (`pixel_check.py`).
+- [ ] **No drift from the approved baseline:** when changing an approved asset, say what is kept, and check it still matches the earlier approved look.
+
+## Ground and terrain
+- [ ] Ground carries colour variation in large areas, not per-pixel noise; dither only locally, never across the whole surface.
+- [ ] Fields are curved plots with banks, not one square per tile; roads and rivers continue past the play area to the image edge.
+- [ ] Tile colour cap (12 per tile is a starting point) with named exceptions recorded (junctions, river banks), not hidden by raising the cap.
+- [ ] The playfield border does not read as a frame: no straight dark strip along an edge.
+- [ ] Margins outside the play area are one scene with the board (bake once, crop), slightly darker so they read as not walkable; confirm with the owner that they read that way.
+- [ ] The map obeys its own mechanic: a trodden path does not lead to a hidden spot; scenery does not suggest cover or routes the rules do not give.
+
+## Vegetation
+- [ ] All trees, bamboo and bushes share one brightness band and one shading recipe. Why: a darker bamboo set read as a second art set.
+- [ ] Bushes in clusters with offset centres and varied sizes, never in even rows.
+- [ ] Canopy may overhang the play area's edge to show a forest beyond, instead of adding tiles that change the rules.
+- [ ] Dark areas come from forest mass and tree shadow, not from darkening the approved trees (two-step dark canopies "looked odd").
+- [ ] Outline for vegetation is usually colour (darkest step of the neighbouring ramp), not ink.
+
+## Buildings and props
+- [ ] Tall structures compressed linearly (about 0.5 of true height), so stacked parts still add up; door at least 0.7 of a person.
+- [ ] Building types in one place stay visibly different (roof material, shape) and follow the reference.
+- [ ] Contact: grass is a continuous strip hugging the wall base; the yard is bare ground merged with the surroundings, not an ellipse "rug".
+- [ ] Shadow height comes from each column's real foot line, not one line for the whole sprite; no uniform ink line along the base.
+- [ ] One shadow source per object: baked contact shadow or engine-cast shadow, never both.
+- [ ] Big objects may span several tiles; a cart, a well, a sack sized against a person.
+- [ ] Damaged or burning states are the same building in stages (catching, blaze, collapse), not a new building.
+
+## Units and animation
+- [ ] Frames baked at bake time from a skeleton or rig; no runtime interpolation or rotation of pixel pieces. Why: 10-18 flicker beats per action, broken grid at the joints.
+- [ ] Frame budget about 14 per unit type: idle 2, walk 4, attack 3, hit 2, down 3. Every frame held at least 100 ms.
+- [ ] Movement on screen fast and even: one step under 1 second, linear, no slow creeping; clamp travel time so long moves do not exceed it.
+- [ ] One facing plus a horizontal flip; anchors on whole pixels so the flip does not shift the figure.
+- [ ] Outline drawn on the composed figure, not per layer (per-layer outlines double in thin gaps); a bake filter breaks accidental 2x2 outline blocks and removes orphans.
+- [ ] Faction read by head silhouette plus colour, never colour alone; check greyscale and colour-blind views (colour difference dE2000 of 10 or more between factions and against the ground). Why: purple lost its red under colour blindness, bronze-green sank into grass.
+- [ ] Mount coat varies by a hash, not by faction: do not give meaning to what has none.
+- [ ] Plain cloth darker than skin, so the face reads.
+- [ ] Leaders taller or broader than rank and file; unit classes have distinct silhouettes, not one template.
+- [ ] Held props anchored to the hand per frame; a torch has a shaft, a wrapped head and a fist around it, and the weapon stays visible in the attack frame.
+- [ ] Hit flash: white inside the outline, the ink outline kept, short flashes (around 60 ms on, 60 off, 60 on) alternating with normal frames; a newer flash cancels the older.
+- [ ] Falling mounted unit: rider and mount part ways; the first two frames of variants differ visibly.
+- [ ] Markers on a unit (selection, target) are not hidden by the unit itself.
+
+## Portraits
+- [ ] No sun-direction half-face shadow: on a face it reads as a scar. Use a flat base face with soft form shading.
+- [ ] Base face plus feature boxes (eyes, brows, mouth, beard); expressions change features only, never re-render the person.
+- [ ] Mouth is one solid ink stroke, no stray dots at the corners, at most 7 px wide at 64 px (aim for 6).
+- [ ] Inner face lines never in the darkest skin step (they turn into scars and dirt); a nose ridge copied from a render reads as a scar.
+- [ ] Sweat, tears and blush as a separate overlay layer: a sweat drop painted in skin colours reads as a pimple.
+- [ ] Eye whites as small clumps, not scattered single pixels (speckle).
+- [ ] Front-facing beats 3/4 at small sizes (3/4 squashed the eyes and read as sly).
+- [ ] Each person has a silhouette mark (headwear, hair, beard shape); face width can be a per-person data field. Why: "everyone shares one face" was the main weakness of a code portrait kit.
+- [ ] Beard and hair stay shapes, not rectangles; check after every structural change.
+- [ ] 2-px ink outline keeps the silhouette against any background; a 1-px colour outline lost it.
+
+## Effects and lighting
+- [ ] No placeholder primitives: nested triangles for fire, round blobs for smoke, a 4-point star in a circle for a hit spark.
+- [ ] Fire as 2-3 big tongues with a bright core, not loose particles across a roof.
+- [ ] Smoke starts at a tongue tip, is continuous, drifts with the wind from the base, and fades by removing pixels (quanta), not by alpha.
+- [ ] Effects sized to their object (a one-tile fire on a 2x2 house looks tiny) and at most about 1.5 tiles tall so they do not cover units.
+- [ ] Two layers: a lit layer (smoke, logs, dust, water: receives light) and a self-lit layer (flame, coals, spark cores); no baked glow pool on the ground once real lights exist.
+- [ ] Effect colour cap per frame (12 is a starting point) and a recorded orphan exception for sparks.
+- [ ] Light computed at art resolution (or a whole fraction of it), sampled at pixel centres, then scaled by a whole number; each pass has the right texture filter.
+- [ ] Night stays readable: about 84 % dark pixels with fires lit, not 90 % or more; measure under the conditions the player sees (with the fires) and say how it was measured.
+- [ ] Dawn and dusk by colour only: fog bands read as a light streak and cover bridges and boats.
+- [ ] No dither on light gradients if it flickers or doubles rings; at a large palette, banding is milder than flicker.
+- [ ] Info overlays (tile marks, ranges) are not lit by the scene light.
+- [ ] Judge every effect in motion.
+
+## Scene and cover art
+- [ ] Parallax moves in whole art pixels with timing by frame count; no slow sub-pixel drift (pixels jump out of rhythm).
+- [ ] Night and alternate-light variants derived by code from the approved day image, not redrawn (a redrawn night changes the buildings).
+- [ ] When the owner says "too crude", add depth cues first (overlap, value steps by distance, contact shadows), not more detail.
+- [ ] Composition chosen per scene from a sheet; the same named character looks the same in every scene.
+- [ ] Scene resolution is bounded by the pixel rule: one art pixel at least 2 screen pixels at the smallest target resolution.
+- [ ] Store capsules legible at their small sizes (for example 231x87, 184x69, 120x45 for small capsule formats): check each at real size; texture-heavy styles fail when small.
+
+## Whole-screen composite
+- [ ] Captured in the engine at every target resolution, with the real HUD.
+- [ ] Screen noise: UI overlays (dot grids, hatching on every tile, permanent marks) were the main source of speckle; show them only on selection and danger.
+- [ ] A screen-level light/dark target, if the game has one, is measured on the capture, not on tiles; reach it by changing the world (forest, shade, contrast), never by darkening approved art or adding a dark strip. Block-based metrics saturate: darkening an already dark area does not raise the score.
+- [ ] Families sit together: the screen reads as one game, units stand out from the ground (contrast check), text and markers stay readable.
+- [ ] Nothing important hides under UI or effects.

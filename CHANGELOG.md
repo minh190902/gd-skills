@@ -2,6 +2,19 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.7.0] - 2026-12-03
+
+Pixel art made by an AI agent and approved by a human owner: the lessons of a long art campaign turned into one workflow, two tools and checklists.
+
+### Added
+- `gd-pixel-art`: route per asset family (code, 3D render, AI image, hybrids) chosen by a one-asset experiment on a sheet; what to lock before drawing (scale ruler and camera, grid and zoom per target resolution, palette and shade steps, per-family colour caps, outline rule, ground contact, reference asset); making, self-check, owner review and after-approval workflows (freeze, record, byte-identical rebake); the eye rules that cost the most rework; the licence chain and store disclosure for AI images; a table of the agent's own anti-patterns (self-approval, one resolution, motion judged from stills, a forgotten pipeline step, bending approved art to a metric, internal codes in questions, near-identical options, no stop rule).
+- `pixel_check.py` (gd-pixel-art): finds the size of one art pixel (1:1, whole-number zooms, captures) and reports `non-uniform-grid` (non-integer resizes, AI images never put through a pixel fixer, blur or sub-pixel movement in captures, a grid that does not match `--scale`), `partial-alpha`, `too-many-colors` (per image or per tile, caps per path pattern in `gd.config.json` `pixel_art.rules`) and an `orphans` note per thousand pixels. Stdlib PNG decoding; tuned on about 700 shipped pixel-art images with no grid false alarms.
+- `compare_sheet.py` (gd-pixel-art): options side by side at whole-number nearest-neighbour zooms with a big letter under each column (built-in bitmap font, stdlib PNG writer); fails on options that differ in under 1 % of their pixels, notes more than 4 options.
+- References: eye rules by family (ground, vegetation, buildings and props, units and animation, portraits, effects and lighting, scene and cover art, whole-screen composite), routes (code, 3D to pixel, AI to pixel with the pixel fixer and zone palette lock, hybrids, licence chain, bake hygiene), the review loop (sheets, captures at every target resolution, plain-language questions, metrics as guards, the stop rule). Templates: art review request, asset provenance table and AI declaration sidecar.
+
+### Changed
+- gd-core routes pixel-art making and review to `gd-pixel-art` and lists its two tools.
+
 ## [0.6.0] - 2026-11-26
 
 Practical fixes from an evaluation of the skill set (router test, blind A/B against no skill, scripts run on a real game): tools that work with zero config, fewer false alarms, more engines, and steps that send the agent into the code instead of stopping at a tool's output.

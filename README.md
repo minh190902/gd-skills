@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.6.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
-A set of 18 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
+A set of 19 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
 - **challenges ideas** with evidence instead of nodding along by default;
 - **stops a new feature from breaking the logic of another**, using a map of who writes/reads state;
@@ -32,6 +32,7 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 | `gd-ux-audit` | Screen audits, S1–S4 severity |
 | `gd-originality` | A creative choice left open (twist, names, setting detail, art, game text), "too generic": name the default, keep conventions, log the moves (ORIGINALITY.md) |
 | `gd-shaders` | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
+| `gd-pixel-art` | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, AI licence and disclosure records |
 | `gd-playtest` | Test plans, result triage, decision log |
 | `gd-game-analysis` | Deconstructing reference games and extracting action items |
 | `gd-production-plan` | Scope, time estimates, milestones, cut list, risks, budget |
@@ -102,6 +103,10 @@ python -I skills/gd-core/scripts/docs_check.py <game_root> [--fix] [--strict]
 python -I skills/gd-originality/scripts/moves_log.py <game_root> check --move "text #tag" | add --kind twist --move "text #tag"
 # Shaders and texture settings (Godot, Unity .meta, WebGL/canvas) vs the art style; screenshots vs the palette
 python -I skills/gd-shaders/scripts/shader_audit.py <game_root> [--images shots/] [--strict]
+# Pixel art on one whole-pixel grid, no semi-transparent pixels, colour caps per family, orphan pixels
+python -I skills/gd-pixel-art/scripts/pixel_check.py <art_or_captures> [--scale 3] [--max-colors 26] [--strict]
+# Lettered comparison sheet of art options at whole-number zooms (writes a PNG)
+python -I skills/gd-pixel-art/scripts/compare_sheet.py sheet.png now.png a.png b.png [--zoom 1,2,3]
 ```
 Every script takes `--json` and exits 0 (ok), 1 (problems found; some only with `--strict`), 2 (target missing or wrong kind), so they can run in pre-commit hooks and CI.
 The scripts are regex-based, not full parsers: treat their output as evidence to check, not as ground truth. Limitations are documented in each script's docstring.
@@ -115,6 +120,7 @@ The scripts are regex-based, not full parsers: treat their output as evidence to
 - *"When should I open the Steam page?"* → `gd-go-to-market`.
 - *"Let's continue."* → `gd-status` reads STATE.md, compares it with git, and suggests the next task.
 - *"Do the player's choices actually matter?"* → `gd-narrative-design`, workflow B.
+- *"The houses look like they float and the new trees look pasted on."* → `gd-pixel-art` checks ground contact and the approved siblings' shading, runs `pixel_check.py`, and shows the owner a lettered sheet.
 - *"Our dungeon feels like every other roguelike."* → `gd-originality` fills the genre defaults once, then names the default for each choice and moves away for a reason from this game.
 
 ## Other agents
@@ -131,7 +137,7 @@ gd-skills owns the **design process**: stages, decisions, reviews, balance, play
 gd-skills/
 ├── .claude-plugin/          # plugin.json + marketplace.json (Claude Code plugin)
 ├── .github/workflows/ci.yml # validate + tests (one cheap Linux job)
-├── skills/                  # 18 gd-* skills (SKILL.md + references/ templates/ scripts/)
+├── skills/                  # 19 gd-* skills (SKILL.md + references/ templates/ scripts/)
 │   └── gd-core/templates/project/   # design dir skeleton for each game
 ├── tools/
 │   ├── install.py           # install into a repo / globally, initialize the design dir

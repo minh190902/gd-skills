@@ -1,0 +1,78 @@
+# Routes: code, 3D render, AI image, hybrids
+
+Each route ends at the same gate: the art sits on one whole-pixel grid, uses the shared palette within the family's colour cap, follows the family's shading recipe and outline rule, and passes `pixel_check.py` (and `shader_audit.py --images` from `gd-shaders` for a palette-locked game). The owner then judges it on a sheet. Numbers below are starting points, tune per game.
+
+## Contents
+- [Choosing by experiment](#choosing-by-experiment)
+- [Code route](#code-route)
+- [3D render to pixel](#3d-render-to-pixel)
+- [AI image to pixel](#ai-image-to-pixel)
+- [Hybrids that worked](#hybrids-that-worked)
+- [Licence chain and records](#licence-chain-and-records)
+- [Bake chain hygiene](#bake-chain-hygiene)
+
+## Choosing by experiment
+1. Pick one real asset of the family (not an easy one).
+2. Make it by two or three routes, each through the full gate above, at the real size.
+3. Put them on one `compare_sheet.py` sheet with the current version, plus in-engine captures in composite.
+4. Count the whole cost: time per asset including fixes, how well the route holds across 20 assets of the family, licence risk, how easy a rebake is.
+5. The owner picks. Record the route per family in the art rules.
+
+Where each route tends to land (verify for your game):
+- Code wins ground, tiles, simple props, effects and overlays: consistent, cheap to vary, rebakes exactly.
+- 3D wins units with many frames and buildings: one camera, one light, frames for free.
+- AI wins portraits, scenes and cover art, where code is weakest and consistency across many assets matters less.
+- AI is poor as a tile or tree source: in one trial under a third of AI trees were usable, tiles did not seam and the tile grid was not detectable.
+
+## Code route
+- Draw from rules: material ramps (4 steps), a fixed light direction, shapes from a few parameters, a seed per instance so variation is reproducible.
+- Variation without repetition: clusters with jittered offsets and sizes, not rows; curved plots, not one shape per tile.
+- A family shares one shading function. A second function for a sibling family (bamboo next to round trees) reads as a second art set.
+- Code is best at thin details (shafts, ropes, fence rails, outlines), which break up in 3D renders and AI images: draw them by code on top of other routes.
+- Weak points: faces and named characters look generic ("everyone shares one face"), large organic shapes look like cut paper ("stage set"). Do not force the code route there.
+
+## 3D render to pixel
+1. Block out in 3D at the right size against the scale ruler (a person-height reference object in every scene).
+2. Use the game's camera: one oblique projection for all objects, fixed once.
+3. Render passes, not a final image: an id pass (which material each pixel is), a shade pass (light amount), optionally a colour pass. Anti-aliasing off.
+4. Map to pixels: sample one value per art pixel (centre sample, not average), turn the shade into the material's 4 steps by percentile within each material (so every material uses its full ramp), then palette colours by id and step.
+5. Outline per the family rule, on the composed object.
+6. Fix render faults at the source, not by tuning thresholds: missing faces, inverted normals, a ground plane bleeding into the object, a white-blown helmet, gaps where parts meet. Check each object at x4.
+7. Thin details by code afterwards; hand-fix only what a rule cannot express, and keep the fix in the recipe.
+8. Animation: pose a rig, bake each frame through the same steps; bake the light per frame. Never rotate pre-baked pieces in the engine.
+- Failure modes seen: 3D heads on small bodies (blurry, white), normal maps on small sprites (change a few pixels, make units dark and cold, add hundreds of colours at night), stylised primitives standing in for real models ("cone people", "lollipop trees").
+
+## AI image to pixel
+1. **Layout first.** Where position, scale and camera matter, give the model a layout made by code or 3D (block-out render, mask) and let it paint material over it. The model invents objects and moves things by a few pixels when it redraws.
+2. **Style sample.** One approved image (made inside the clean licence chain) is passed with every request so the set keeps one voice.
+3. **Edit from the approved image, not from text.** For a new expression or a night variant, edit the approved image and change only that; regenerating from text changes the person (clothes, hair, beard) or the buildings.
+4. **Generate 2-3, pick one.** Not 20.
+5. **Never trust the requested size or the "pixel art" label.** Models ignore requested resolutions and paint soft "pixels" of uneven size. Detect the real grid with a pixel fixer (grid detection, then one colour per cell), then pack to that grid. A home-made "palette first, most common colour per cell" downscale was blotchy; smooth downscale then quantize was speckled. `pixel_check.py` flags an unfixed AI image as `non-uniform-grid`.
+6. **Palette-lock by zone.** Give each subject its own ramps (skin, hair, cloth, metal) and lock each zone to its ramps, not the whole image to the nearest palette colour: a global nearest-colour pass turns stubble into a grey beard and moves colours on half the image.
+7. **Clean up:** inner lines thinned to 1 px (models add heavy line work), stray light pixels removed, then the family's outline.
+8. **Layers** (parallax, a figure over a background) are cut by a mask from the layout, not by asking the model for each layer: a model asked for the near layer redraws the whole scene.
+9. Named characters are drawn separately and composited, so one face stays one face across scenes.
+- Failure modes seen: lit from the wrong side, inner ink too thick, drift between expressions, invented objects, 16:9 output for a 2:1 frame (render at the model's ratio, then crop), style drift to another region's architecture when asked for a higher resolution.
+
+## Hybrids that worked
+- 3D body + code-drawn head template: readable faces at unit size, frames from the rig.
+- 3D or code layout + AI material: scenes with correct composition and painted texture.
+- 3D for shape + code for thin details: props and buildings with clean shafts and rails.
+- Code base face + AI as a feature source (eyes, beard shapes), placed into feature boxes: portraits with identity and a shared structure.
+- Owner-picked lighting in free colour at run time over palette-locked source art: the palette lock gates the source, not the lit capture.
+
+## Licence chain and records
+- **Allowed sources for shipped art:** your own code, renders of your own or properly licensed 3D assets, hired work with a written licence, CC assets whose terms you meet, and AI output from models or APIs with commercial terms: open weights under Apache 2.0 or SDXL OpenRAIL++ (read the use restrictions), or a paid API whose written terms grant commercial use of the output. Prefer generally available model versions: preview versions often have different terms and no indemnity.
+- **Indemnity**, where a provider offers it, usually covers raw output used as delivered; edits and combination may fall outside. Read what it covers before relying on it.
+- **Reference-only tools:** free chat tools, quota tools, anything whose terms are unclear. Their output never ships and never enters the input chain (style sample, edit base, layout) of an image that ships. If it did, regenerate the chain from a clean start.
+- **Inputs:** never other games' art, game titles or living artists' names; never public pixel-art fine-tunes (LoRAs) with unclear training data.
+- **Records:** the provenance table and a declaration sidecar per AI image ([templates/asset-provenance.md](../templates/asset-provenance.md)); small thumbnails of the AI originals in the repo as evidence, big raw files in the external store.
+- **Disclosure:** Steam's content survey covers AI-generated content players see in the game and in store and marketing art; editing or pixelizing does not remove it. Declare per the store's current form; re-read before the store page opens. Some providers embed invisible watermarks; disclosure keeps you within use policies that forbid passing AI output off as human-made.
+- **Secrets:** API keys outside the repo (an ignored config folder or environment), never printed in logs; log the cost of each run.
+- A game may decide to keep some media human-made (for example text and music); write that in the art rules so the agent does not drift.
+
+## Bake chain hygiene
+- Raw art outside git, in a store whose path comes from an environment variable or a config file; the repo keeps scripts, baked output and thumbnails. Copy the raw store before deleting any experiment folder.
+- A rebake from the recipe must match the approved files byte for byte (compare hashes). Run that check after moving or refactoring the bake chain; a palette that drifted between two copies of a tool was found this way.
+- Port experiment code into the official tools by import, then prove identical output, before deleting the experiment.
+- One source of truth per palette and per recipe; tools read it rather than keeping their own copy.
