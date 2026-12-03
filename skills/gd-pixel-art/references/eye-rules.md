@@ -22,7 +22,7 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [ ] **Grounded:** nothing floats; contact shadow where it touches the ground.
 - [ ] **No accidental pattern:** even rows, stripes at a fixed interval, the same instance repeated side by side.
 - [ ] **Whole pixels, alpha 0 or 255**, no stray single pixels that mean nothing (`pixel_check.py`).
-- [ ] **No drift from the approved baseline:** when changing an approved asset, say what is kept, and check it still matches the earlier approved look.
+- [ ] **No drift from the approved baseline:** when changing an approved asset, say what is kept, and check it still matches the earlier approved look. A rebake must not move approved files: compare their hashes with the commit that approved them.
 
 ## Ground and terrain
 - [ ] Ground carries colour variation in large areas, not per-pixel noise; dither only locally, never across the whole surface.
@@ -74,14 +74,16 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 - [ ] Markers on a unit (selection, target) are not hidden by the unit itself.
 
 ## Portraits
-- [ ] No sun-direction half-face shadow: on a face it reads as a scar. Use a flat base face with soft form shading.
+- [ ] No sun-direction half-face shadow: on a face it reads as a scar. Use a flat base face with soft form shading. A light patch on the cheekbone reads as a scar too: keep highlights inside the skin ramp's soft steps.
 - [ ] Base face plus feature boxes (eyes, brows, mouth, beard); expressions change features only, never re-render the person.
 - [ ] Mouth is one solid ink stroke, no stray dots at the corners, at most 7 px wide at 64 px (aim for 6).
 - [ ] Inner face lines never in the darkest skin step (they turn into scars and dirt); a nose ridge copied from a render reads as a scar.
 - [ ] Sweat, tears and blush as a separate overlay layer: a sweat drop painted in skin colours reads as a pimple.
-- [ ] Eye whites as small clumps, not scattered single pixels (speckle).
+- [ ] Eye whites as small clumps, not scattered single pixels (speckle). Eyes from an AI image at small size (64 px) speckle even after the pixel fixer: rebuild them as a bake step from an eye template placed at each iris, and test that the step is idempotent (a second run changes nothing).
+- [ ] Brows survive every pass: a sharpening or palette step can drop light (grey) brows; check them after each pass.
+- [ ] Cloth never uses the skin ramp (it reads as bare skin); give it its own ramp.
 - [ ] Front-facing beats 3/4 at small sizes (3/4 squashed the eyes and read as sly).
-- [ ] Each person has a silhouette mark (headwear, hair, beard shape); face width can be a per-person data field. Why: "everyone shares one face" was the main weakness of a code portrait kit.
+- [ ] Each person has a silhouette mark (headwear, hair, beard shape); face width can be a per-person data field. Why: "everyone shares one face" was the main weakness of a code portrait kit. A hair block shared by the set can hide a flat hairline under headwear; a bare-headed person needs a hair shape of their own.
 - [ ] Beard and hair stay shapes, not rectangles; check after every structural change.
 - [ ] 2-px ink outline keeps the silhouette against any background; a 1-px colour outline lost it.
 
@@ -99,7 +101,7 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 - [ ] Dawn and dusk by colour only: fog bands read as a light streak and cover bridges and boats.
 - [ ] No dither on light gradients if it flickers or doubles rings; at a large palette, banding is milder than flicker.
 - [ ] Info overlays (tile marks, ranges) are not lit by the scene light.
-- [ ] Judge every effect in motion.
+- [ ] Judge every effect in motion. GIF frame delays are whole hundredths of a second (a 83 ms frame becomes 80 or 90): judge timing in an engine clip, or pick timings that are multiples of 10 ms for a GIF preview.
 
 ## Scene and cover art
 - [ ] Parallax moves in whole art pixels with timing by frame count; no slow sub-pixel drift (pixels jump out of rhythm).

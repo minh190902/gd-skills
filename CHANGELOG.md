@@ -2,6 +2,32 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.7.3] - 2026-12-03
+
+Fixes from a second round of real use of gd-pixel-art (effect strips, AI portraits, ground variants, several agents in one project): 25 stumbles sorted into tool features, rule text, or dropped.
+
+### Added
+- `compare_sheet.py --caption LABEL=TEXT` (repeatable): a caption in any language under a column (or a `--ref`), wrapped to the column, which widens up to about 260 px. Drawn with a TrueType font read by the standard library (cmap formats 4 and 12, simple and composite glyphs, so stacked Vietnamese accents work; line height fitted to the real outlines): `--font FILE` (.ttf or .ttc), else a common system font. A character the font lacks is an error, never a blank box. CFF (.otf) fonts are refused with a hint.
+- `compare_sheet.py --crop X0,Y0,X1,Y1`: every compared image is cut to the box first, so `--diff` shares, near-twin checks and `--keep-rows` measure a small object in a large capture instead of the whole frame. Not with `--strip`.
+- `compare_sheet.py --json` gives the sheet layout: each column's x range, each row's y range (and zoom), each appended row's y range, in sheet pixels.
+- `pixel_check.py --ignore-box X0,Y0,X1,Y1` (repeatable) and `ignore_boxes` in `pixel_art` and its rules: boxes of image pixels skipped by every check (no grid edges, no colours, no orphans, cells touching them not counted): UI text and HUD in captures.
+- `pixel_check.py --match-as PATH`: match the config rules as if the images sat at PATH (a folder when it ends in `/`), so scratch variants get their family's caps. Every image's report names the rule that matched (`"rule"` in JSON, `rule <pattern>` or `rule none (defaults)` in text when the config has rules).
+- gd-pixel-art rules: find every file that draws a criticised pixel before fixing it (an effect can sit in its own strip and be baked into a composite); rerun the project's checkers after every small fix to a variant; the zoom can differ per scene or board size at one resolution and every sheet says which; count free colour slots in a scene or palette budget before drawing a variant; a replacement covers the whole area of what it replaces; one scratch subfolder per agent, engine import or bake scans in the agent's own worktree; baselines come from the real target branch.
+- Bake hygiene (routes reference): pin approved outputs (path and hash) so a rerun of the chain cannot replace them; a candidate mode that runs one candidate through the full chain into a scratch folder, with review scripts never writing over raw art; layer order and masks for global passes (brighten, tint) so they do not lift what was just drawn.
+- AI route: order image routes by cost (a route already paid for, such as a tool included in a subscription, first; a per-image paid API only when that is out of quota or fails), state the cost and cap calls before a paid run (failed calls count), back off about 30 s on HTTP 429; edit from the nearest ancestor inside the clean chain.
+- Eye rules: a cheekbone highlight reads as a scar; AI eyes at 64 px speckle and are rebuilt from a template at the iris by an idempotent bake step; brows lost by sharpening or palette passes; cloth never on the skin ramp; a shared hair block hides a flat hairline, bare heads need their own hair shape; GIF delays are whole hundredths of a second; a rebake compares approved files with the hash of the approving commit.
+- Review loop: a capture diff needs frozen effects (a project capture mode), else diff the source art; skip UI with `--ignore-box` rather than loosening `max_bad_cells`; captions on the sheet; crop before diffing a small object.
+
+### Changed
+- Quota or subscription image tools stay reference-only unless the owner has recorded that their output may ship (with the terms read); every file is still declared.
+- SKILL.md, README and the gd-core tools table list the new options.
+
+### Not done
+- A composite tool (an effect strip placed on its base asset by anchor data, written as a GIF) stays out: the project's own bake or preview script owns the anchor data the engine reads. Only the GIF timing note was added.
+- No freeze-frame capture: that needs the engine; the skill states the requirement.
+- `--caption` draws captions under columns only; row labels and `--append` labels keep the bitmap font. Fonts that need shaping (Arabic, Indic scripts) are not supported; kerning and hinting are ignored.
+- Dropped as not specific to pixel art: a heredoc holding `'''` breaks inline Python (write the script to a file); Windows consoles need `python -X utf8` or `PYTHONIOENCODING=utf-8` for accented output (the skill's scripts already print UTF-8 themselves).
+
 ## [0.7.2] - 2026-12-03
 
 Fixes from the first real use of gd-pixel-art (burn stages derived from an approved house set, effect strips with an anchor file).

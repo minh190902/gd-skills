@@ -3,7 +3,8 @@
 
   python -I compare_sheet.py OUT.png IMG [IMG ...] [--zoom 1,2,3] [--bg HEX] [--labels A,B,C]
                              [--min-diff PCT] [--diff] [--keep-rows N] [--ref IMG[:LABEL]]...
-                             [--append IMG[:LABEL]]... [--json] [--strict]
+                             [--append IMG[:LABEL]]... [--caption LABEL=TEXT]... [--font FILE.ttf]
+                             [--crop X0,Y0,X1,Y1] [--json] [--strict]
   python -I compare_sheet.py OUT.png IMG [IMG ...] --cols N [--row-labels R1,R2] [--zoom Z] [...]
   python -I compare_sheet.py OUT.png STRIP [STRIP ...] --strip FRAME_W [--row-labels R1,R2] [--zoom Z] [...]
 
@@ -34,9 +35,21 @@ row-checked, never part of a near-twin check and never counted as an option.
 labelled C1, C2 ... or LABEL; for in-engine capture crops, so one sheet carries options, diff and
 captures. Appended images are shown only, never checked.
 
+--caption LABEL=TEXT (repeatable): a caption in any language, drawn under that column's letter (a column
+of the sheet or a --ref label), wrapped to the column; a column widens up to about 260 px to fit it.
+Captions are drawn with a TrueType font: --font FILE (a .ttf or .ttc with TrueType outlines; CFF-based
+.otf is not read). Without --font the script tries a few common system fonts and says so when none is
+found. A character the font has no glyph for is an error (exit 2): pick a font that covers the language.
+
+--crop X0,Y0,X1,Y1: cut every compared image (not --ref or --append) to this box of its pixels
+(inclusive) before anything else, so --diff shares, near-twin checks and --keep-rows are measured on
+the object, not diluted by a large capture around it. Not with --strip.
+
 In every layout images sit on the row's bottom line (feet on one ground line) and are centred in their
 column. Labels are 1-4 characters from A-Z, 0-9 and "-" (lower case is raised): the font is a built-in
-bitmap. Captions in the owner's language belong in the message to the owner, one line per letter.
+bitmap. Anything longer, or in the owner's language, goes in a --caption.
+--json gives the sheet's layout: each column's x range and each row's y range in sheet pixels, so a
+reviewer can crop one cell.
 Transparent and semi-transparent pixels are blended over the background colour (--bg, default 808080,
 a neutral grey that shows dark outlines and light highlights alike; try the game's ground colour too).
 The left edge of each row shows its zoom ("x2") or row label. PNG reading and writing is stdlib only.
@@ -75,8 +88,11 @@ than 8192 px on a side (use fewer zooms or fewer options).
 import argparse
 import importlib.util
 import json
+import math
+import os
 import struct
 import sys
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -86,6 +102,13 @@ MARGIN = 16
 GAP = 24
 LETTER_SCALE = 8          # 5x7 glyph -> 40x56 px letters
 ZOOM_SCALE = 3            # row labels "x2"
+CAPTION_PX = 20           # caption font size (em) in sheet pixels
+CAPTION_MAX_W = 260       # a column widens up to this to fit a caption, then the caption wraps
+SUPERSAMPLE = 4           # caption rasterizer: 4x4 samples per pixel
+FONT_GUESSES = ["{windir}/Fonts/arial.ttf", "{windir}/Fonts/segoeui.ttf", "{windir}/Fonts/tahoma.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf"]
 
 # 5x7 bitmap font: each glyph is 7 rows of 5 bits.
 FONT = {
@@ -139,6 +162,277 @@ def load_reader():
 
 
 read_png, BadInput = load_reader()
+
+
+class Font:
+    """A TrueType font read with the standard library: cmap formats 4 and 12, simple and composite glyphs
+    (accented letters are often composites), advance widths. No hinting, no kerning, no shaping: enough for
+    Latin, Vietnamese, Cyrillic or Greek captions, not for scripts that need shaping."""
+
+    def __init__(self, path: Path):
+        try:
+            self.d = path.read_bytes()
+        except OSError as e:
+            raise BadInput(f"font {path}: cannot read ({e})")
+        try:
+            self._parse(path)
+        except (struct.error, IndexError, KeyError, ValueError) as e:
+            raise BadInput(f"font {path}: not a readable TrueType font ({e})")
+
+    def u16(self, o):
+        return struct.unpack_from(">H", self.d, o)[0]
+
+    def s16(self, o):
+        return struct.unpack_from(">h", self.d, o)[0]
+
+    def u32(self, o):
+        return struct.unpack_from(">I", self.d, o)[0]
+
+    def f2(self, o):
+        return self.s16(o) / 16384.0
+
+    def _parse(self, path):
+        off, tag = 0, self.d[:4]
+        if tag == b"ttcf":                                    # a collection: the first font
+            off = self.u32(12)
+            tag = self.d[off:off + 4]
+        if tag == b"OTTO":
+            raise BadInput(f"font {path}: CFF outlines (.otf) are not supported; pass a TrueType .ttf font")
+        if tag not in (b"\x00\x01\x00\x00", b"true"):
+            raise BadInput(f"font {path}: not a TrueType font")
+        self.t = {}
+        for i in range(self.u16(off + 4)):
+            rec = off + 12 + 16 * i
+            self.t[self.d[rec:rec + 4].decode("latin-1")] = self.u32(rec + 8)
+        missing = [k for k in ("head", "hhea", "hmtx", "loca", "glyf", "cmap", "maxp") if k not in self.t]
+        if missing:
+            raise BadInput(f"font {path}: no {', '.join(missing)} table (only TrueType outline fonts are read)")
+        head, hhea = self.t["head"], self.t["hhea"]
+        self.upem = self.u16(head + 18) or 1000
+        self.long_loca = self.s16(head + 50) == 1
+        self.ascent, self.descent = self.s16(hhea + 4), self.s16(hhea + 6)
+        self.n_hm = max(1, self.u16(hhea + 34))
+        self.n_glyphs = self.u16(self.t["maxp"] + 4)
+        base, best = self.t["cmap"], None
+        for i in range(self.u16(base + 2)):
+            pid, eid, sub = self.u16(base + 4 + 8 * i), self.u16(base + 6 + 8 * i), self.u32(base + 8 + 8 * i)
+            fmt = self.u16(base + sub)
+            if fmt in (4, 12) and pid in (0, 3) and not (pid == 3 and eid == 0):
+                if best is None or fmt == 12 and best[0] == 4:
+                    best = (fmt, base + sub)
+        if best is None:
+            raise BadInput(f"font {path}: no Unicode character map (cmap format 4 or 12)")
+        self.cmap_fmt, self.cmap = best
+
+    def glyph(self, ch):
+        """Glyph index of a character, 0 when the font has none."""
+        c, o = ord(ch), self.cmap
+        if self.cmap_fmt == 12:
+            for i in range(self.u32(o + 12)):
+                g = o + 16 + 12 * i
+                if self.u32(g) <= c <= self.u32(g + 4):
+                    return self.u32(g + 8) + c - self.u32(g)
+            return 0
+        if c > 0xFFFF:
+            return 0
+        n = self.u16(o + 6) // 2
+        ends, starts = o + 14, o + 16 + 2 * n
+        deltas, ranges = starts + 2 * n, starts + 4 * n
+        for i in range(n):
+            if self.u16(ends + 2 * i) >= c:
+                if self.u16(starts + 2 * i) > c:
+                    return 0
+                ro = self.u16(ranges + 2 * i)
+                if not ro:
+                    return (c + self.u16(deltas + 2 * i)) & 0xFFFF
+                g = self.u16(ranges + 2 * i + ro + 2 * (c - self.u16(starts + 2 * i)))
+                return (g + self.u16(deltas + 2 * i)) & 0xFFFF if g else 0
+        return 0
+
+    def advance(self, g):
+        return self.u16(self.t["hmtx"] + 4 * min(g, self.n_hm - 1))
+
+    def loca(self, g):
+        o = self.t["loca"]
+        return self.u32(o + 4 * g) if self.long_loca else 2 * self.u16(o + 2 * g)
+
+    def contours(self, g, depth=0):
+        """Outline of glyph g: a list of contours, each a list of (x, y, on_curve) in font units."""
+        if g >= self.n_glyphs or depth > 8:
+            return []
+        start, end = self.loca(g), self.loca(g + 1)
+        if end <= start:
+            return []
+        p, d = self.t["glyf"] + start, self.d
+        nc = self.s16(p)
+        if nc < 0:                                            # composite: other glyphs moved and scaled
+            out, q = [], p + 10
+            while True:
+                fl, gi = self.u16(q), self.u16(q + 2)
+                q += 4
+                if fl & 1:
+                    dx, dy = self.s16(q), self.s16(q + 2)
+                    q += 4
+                else:
+                    dx, dy = struct.unpack_from(">bb", d, q)
+                    q += 2
+                if not fl & 2:                                # anchored by point numbers: not supported
+                    dx = dy = 0
+                a, b, c, e = 1.0, 0.0, 0.0, 1.0
+                if fl & 0x8:
+                    a = e = self.f2(q)
+                    q += 2
+                elif fl & 0x40:
+                    a, e = self.f2(q), self.f2(q + 2)
+                    q += 4
+                elif fl & 0x80:
+                    a, b, c, e = self.f2(q), self.f2(q + 2), self.f2(q + 4), self.f2(q + 6)
+                    q += 8
+                for cont in self.contours(gi, depth + 1):
+                    out.append([(a * x + c * y + dx, b * x + e * y + dy, on) for x, y, on in cont])
+                if not fl & 0x20:
+                    return out
+        ends = [self.u16(p + 10 + 2 * i) for i in range(nc)]
+        if not ends:
+            return []
+        q = p + 10 + 2 * nc
+        q += 2 + self.u16(q)                                   # skip the instructions
+        npts, flags = ends[-1] + 1, []
+        while len(flags) < npts:
+            f = d[q]
+            q += 1
+            flags.append(f)
+            if f & 8:
+                flags.extend([f] * d[q])
+                q += 1
+        flags = flags[:npts]
+        coords = []
+        for short, same in ((2, 16), (4, 32)):
+            v, vals = 0, []
+            for f in flags:
+                if f & short:
+                    v += d[q] if f & same else -d[q]
+                    q += 1
+                elif not f & same:
+                    v += self.s16(q)
+                    q += 2
+                vals.append(v)
+            coords.append(vals)
+        out, s = [], 0
+        for e in ends:
+            out.append([(coords[0][i], coords[1][i], flags[i] & 1) for i in range(s, e + 1)])
+            s = e + 1
+        return out
+
+
+def flatten(contour, steps=6):
+    """A TrueType contour (quadratic curves, implied on-curve points) as a closed polygon."""
+    if len(contour) < 2:
+        return []
+    k = next((i for i, pt in enumerate(contour) if pt[2]), None)
+    if k is None:                                             # no point on the curve: start between two
+        a, b = contour[-1], contour[0]
+        pts = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1)] + contour
+    else:
+        pts = contour[k:] + contour[:k]
+    out, ctrl = [(pts[0][0], pts[0][1])], None
+
+    def quad(p0, c, p1):
+        for i in range(1, steps + 1):
+            u = i / steps
+            out.append(((1 - u) ** 2 * p0[0] + 2 * (1 - u) * u * c[0] + u * u * p1[0],
+                        (1 - u) ** 2 * p0[1] + 2 * (1 - u) * u * c[1] + u * u * p1[1]))
+    for pt in pts[1:] + pts[:1]:
+        if pt[2]:
+            if ctrl is None:
+                out.append((pt[0], pt[1]))
+            else:
+                quad(out[-1], ctrl, pt)
+                ctrl = None
+        elif ctrl is None:
+            ctrl = pt
+        else:
+            mid = ((ctrl[0] + pt[0]) / 2, (ctrl[1] + pt[1]) / 2)
+            quad(out[-1], ctrl, mid)
+            ctrl = pt
+    return out
+
+
+class CaptionFont:
+    """Measures, wraps and rasterizes caption lines at CAPTION_PX."""
+
+    def __init__(self, font):
+        self.f = font
+        self.s = CAPTION_PX / font.upem
+        self.fit("")
+
+    def fit(self, texts):
+        """Line height from the font's ascender and descender, raised to the real outline of these texts
+        (stacked accents such as a circumflex with an acute often rise above the ascender)."""
+        top, bottom = max(self.f.ascent, 1), min(self.f.descent, 0)
+        for ch in set("".join(texts)):
+            for cont in self.f.contours(self.f.glyph(ch)):
+                ys = [pt[1] for pt in cont]
+                top, bottom = max(top, max(ys)), min(bottom, min(ys))
+        self.asc = math.ceil(top * self.s)
+        self.line_h = self.asc + math.ceil(-bottom * self.s) + 2
+
+    def check(self, text, label):
+        missing = sorted({ch for ch in text if not ch.isspace() and not self.f.glyph(ch)})
+        if missing:
+            raise BadInput(f"caption {label}: the font has no glyph for {' '.join(missing)}; pass a --font that "
+                           f"covers the language")
+
+    def width(self, text):
+        return math.ceil(sum(self.f.advance(self.f.glyph(ch)) for ch in text) * self.s)
+
+    def wrap(self, text, w):
+        lines = []
+        for word in text.split():
+            if lines and self.width(lines[-1] + " " + word) <= w:
+                lines[-1] += " " + word
+            else:
+                lines.append(word)
+        return lines
+
+    def raster(self, text):
+        """(width, coverage rows) of one line; coverage 0..SUPERSAMPLE**2 per pixel, baseline at self.asc."""
+        ss, s, pen, edges = SUPERSAMPLE, self.s, 0.0, []
+        for ch in text:
+            g = self.f.glyph(ch)
+            for cont in self.f.contours(g):
+                poly = flatten(cont)
+                for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+                    if y0 != y1:
+                        edges.append((pen + x0 * s, y0 * s, pen + x1 * s, y1 * s))
+            pen += self.f.advance(g) * s
+        w = max(1, math.ceil(pen))
+        cov = [[0] * w for _ in range(self.line_h)]
+        for sy in range(self.line_h * ss):
+            yc = self.asc - (sy + 0.5) / ss                     # font space, y up, baseline 0
+            xs = sorted((x0 + (yc - y0) / (y1 - y0) * (x1 - x0), 1 if y1 > y0 else -1)
+                        for x0, y0, x1, y1 in edges if min(y0, y1) <= yc < max(y0, y1))
+            wind, row = 0, cov[sy // ss]
+            for (xa, dw), (xb, _) in zip(xs, xs[1:]):
+                wind += dw
+                if wind:                                       # non-zero winding: inside
+                    for sx in range(max(0, math.ceil(xa * ss - 0.5)), min(w * ss, math.ceil(xb * ss - 0.5))):
+                        row[sx // ss] += 1
+        return w, cov
+
+
+def load_font(path):
+    """The caption font: --font, or the first common system font found."""
+    if path:
+        if not path.is_file():
+            raise BadInput(f"font not found: {path}")
+        return CaptionFont(Font(path))
+    windir = os.environ.get("WINDIR", "C:/Windows")
+    for guess in FONT_GUESSES:
+        f = Path(guess.format(windir=windir))
+        if f.is_file():
+            return CaptionFont(Font(f))
+    raise BadInput("--caption needs a TrueType font and no common system font was found: pass --font FILE.ttf")
 
 
 def write_png(path: Path, w, h, pixels):
@@ -255,6 +549,17 @@ class Canvas:
                 i = ((y0 + y * z + dy) * self.w + x0) * 3
                 self.px[i:i + len(line)] = line
 
+    def coverage(self, x0, y0, cov, color):
+        """Blend color over the canvas by a coverage raster (0..SUPERSAMPLE**2)."""
+        full = SUPERSAMPLE * SUPERSAMPLE
+        for dy, row in enumerate(cov):
+            for dx, c in enumerate(row):
+                if c:
+                    i = ((y0 + dy) * self.w + x0 + dx) * 3
+                    c = min(c, full)
+                    for k in range(3):
+                        self.px[i + k] = (color[k] * c + self.px[i + k] * (full - c)) // full
+
     def text(self, x0, y0, text, scale, color):
         block = bytes(color) * scale
         for n, ch in enumerate(text):
@@ -288,9 +593,10 @@ def bottom_rows_change(base, img, n):
     return y0, changed, ([x0, by0, x1, y1] if changed else None)
 
 
-def build(out, sheet_rows, col_labels, bg, appended=()):
+def build(out, sheet_rows, col_labels, bg, appended=(), captions=None, font=None):
     """sheet_rows: (row label, zoom, one image or None per column); col_labels go under the columns;
-    appended: (label, image) rows under the column labels, at x1."""
+    appended: (label, image) rows under the column labels, at x1; captions: text or None per column.
+    Returns (w, h, layout) with each column's x range and each row's y range in sheet pixels."""
     ink = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 127 else (238, 238, 238)
     label_w = max(text_size(name, ZOOM_SCALE)[0] for name in [r[0] for r in sheet_rows] + [n for n, _ in appended])
     label_w += GAP
@@ -299,19 +605,32 @@ def build(out, sheet_rows, col_labels, bg, appended=()):
         for j, img in enumerate(imgs):
             if img:
                 col_w[j] = max(col_w[j], img[0] * z)
+    captions = captions or [None] * len(col_labels)
+    for j, cap in enumerate(captions):
+        if cap:
+            widest = max(font.width(word) for word in cap.split())
+            col_w[j] = max(col_w[j], min(font.width(cap), max(CAPTION_MAX_W, widest)))
+    cap_lines = [font.wrap(cap, cw) if cap else [] for cap, cw in zip(captions, col_w)]
+    cap_h = max(len(lines) for lines in cap_lines) * font.line_h if any(cap_lines) else 0
     row_h = [max([img[1] * z for img in imgs if img] or [0]) for _, z, imgs in sheet_rows]
     w = MARGIN + label_w + sum(col_w) + GAP * (len(col_labels) - 1) + MARGIN
-    h = MARGIN + sum(row_h) + GAP * len(sheet_rows) + 7 * LETTER_SCALE + MARGIN
+    h = MARGIN + sum(row_h) + GAP * len(sheet_rows) + 7 * LETTER_SCALE + MARGIN + (GAP // 2 + cap_h if cap_h else 0)
     for _, img in appended:
         w = max(w, MARGIN + label_w + img[0] + MARGIN)
         h += GAP + max(img[1], text_size("X", ZOOM_SCALE)[1])
     if w > MAX_SIDE or h > MAX_SIDE:
         raise BadInput(f"the sheet would be {w}x{h} px (limit {MAX_SIDE}); use fewer zooms, images or frames")
     cv = Canvas(w, h, bg)
+    layout = {"columns": [], "rows": [], "appended": []}
+    x = MARGIN + label_w
+    for lab, cw in zip(col_labels, col_w):
+        layout["columns"].append({"label": lab, "x": [x, x + cw - 1]})
+        x += cw + GAP
     y = MARGIN
     for (name, z, imgs), rh in zip(sheet_rows, row_h):
         _, th = text_size(name, ZOOM_SCALE)
         cv.text(MARGIN, y + max(0, (rh - th) // 2), name, ZOOM_SCALE, ink)
+        layout["rows"].append({"label": name, "zoom": z, "y": [y, y + rh - 1]})
         x = MARGIN + label_w
         for img, cw in zip(imgs, col_w):
             if img:
@@ -324,13 +643,62 @@ def build(out, sheet_rows, col_labels, bg, appended=()):
         cv.text(x + (cw - lw) // 2, y, lab, LETTER_SCALE, ink)
         x += cw + GAP
     y += 7 * LETTER_SCALE
+    if cap_h:
+        y += GAP // 2
+        x = MARGIN + label_w
+        for lines, cw in zip(cap_lines, col_w):
+            for n, line in enumerate(lines):
+                lw, cov = font.raster(line)
+                cv.coverage(x + max(0, (cw - lw) // 2), y + n * font.line_h, [r[:cw] for r in cov], ink)
+            x += cw + GAP
+        y += cap_h
     for name, img in appended:
         y += GAP
         cv.text(MARGIN, y, name, ZOOM_SCALE, ink)
+        layout["appended"].append({"label": name, "y": [y, y + img[1] - 1]})
         cv.image(MARGIN + label_w, y, img, 1)
         y += max(img[1], text_size(name, ZOOM_SCALE)[1])
     write_png(out, w, h, cv.px)
-    return w, h
+    return w, h, layout
+
+
+def parse_crop(s):
+    try:
+        box = [int(v) for v in s.split(",")]
+    except ValueError:
+        box = []
+    if len(box) != 4 or min(box) < 0 or box[0] > box[2] or box[1] > box[3]:
+        raise BadInput(f"--crop must be X0,Y0,X1,Y1 (whole numbers, inclusive, X0<=X1, Y0<=Y1), got {s!r}")
+    return box
+
+
+def crop(img, box, path):
+    x0, y0, x1, y1 = box
+    if x1 >= img[0] or y1 >= img[1]:
+        raise BadInput(f"{path}: {img[0]}x{img[1]} is too small for --crop {x0},{y0},{x1},{y1}")
+    return x1 - x0 + 1, y1 - y0 + 1, [row[x0:x1 + 1] for row in img[2][y0:y1 + 1]]
+
+
+def parse_captions(values, known, font_path):
+    """--caption LABEL=TEXT values -> ({label: text}, font) or ({}, None)."""
+    caps = {}
+    for v in values or []:
+        lab, sep, text = v.partition("=")
+        lab, text = lab.strip().upper(), unicodedata.normalize("NFC", text.strip())
+        if not sep or not text:
+            raise BadInput(f"--caption must be LABEL=TEXT, got {v!r}")
+        if lab not in known:
+            raise BadInput(f"--caption {lab}: no column has that label (columns: {', '.join(known)})")
+        if lab in caps:
+            raise BadInput(f"--caption {lab} is given twice")
+        caps[lab] = text
+    if not caps:
+        return {}, None
+    font = load_font(font_path)
+    for lab, text in caps.items():
+        font.check(text, lab)
+    font.fit(caps.values())
+    return caps, font
 
 
 def tagged(values, prefix):
@@ -376,6 +744,11 @@ def main():
                     help="a reference shown beside the options, never diffed or checked (repeatable)")
     ap.add_argument("--append", action="append", metavar="IMG[:LABEL]",
                     help="a row under the sheet holding IMG at x1, e.g. a capture crop (repeatable)")
+    ap.add_argument("--caption", action="append", metavar="LABEL=TEXT",
+                    help="a caption in any language under that column (repeatable); drawn with --font")
+    ap.add_argument("--font", type=Path, metavar="FILE", help="TrueType font for captions (.ttf or .ttc)")
+    ap.add_argument("--crop", metavar="X0,Y0,X1,Y1",
+                    help="cut every compared image to this box (inclusive) before diffing and checking")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="notes fail too")
     a = ap.parse_args()
@@ -394,6 +767,8 @@ def main():
             raise BadInput("--cols and --strip must be at least 1")
         if a.keep_rows is not None and a.keep_rows < 1:
             raise BadInput("--keep-rows must be at least 1")
+        if a.crop is not None and mode == "strip":
+            raise BadInput("--crop does not work with --strip: crop the strip itself")
         zooms, bg = parse_zooms(a.zoom or ("1,2,3" if mode == "options" else "3")), parse_hex(a.bg)
         if mode != "options" and len(zooms) > 1:
             raise BadInput(f"--{mode if mode == 'strip' else 'cols'} draws one zoom: pass one --zoom value")
@@ -402,6 +777,9 @@ def main():
             if not p.is_file():
                 raise BadInput(f"image not found: {p}")
             images.append(read_png(p))
+        if a.crop is not None:
+            box = parse_crop(a.crop)
+            images = [crop(img, box, p) for img, p in zip(images, a.images)]
         refs, appended = tagged(a.ref, "R"), tagged(a.append, "C")
         for p, _ in refs + appended:
             if not p.is_file():
@@ -509,7 +887,10 @@ def main():
                 sheet_rows.append((row_labels[i], z, [c[0] if c else None for c in row] + (no_refs if i else ref_imgs)))
                 if a.diff:
                     sheet_rows.append(("DIFF", z, diff_rows[i] + no_refs))
-        w, h = build(a.out, sheet_rows, labels + [r[1] for r in refs], bg, [(lab, img) for _, lab, img in appended])
+        col_labels = labels + [r[1] for r in refs]
+        caps, font = parse_captions(a.caption, col_labels, a.font)
+        w, h, layout = build(a.out, sheet_rows, col_labels, bg, [(lab, img) for _, lab, img in appended],
+                             [caps.get(lab) for lab in col_labels], font)
     except BadInput as e:
         if a.json:
             print(json.dumps({"tool": "compare_sheet", "error": str(e)}, ensure_ascii=False))
@@ -525,12 +906,18 @@ def main():
                               for lab, c in zip(labels, cells[0])]
         else:
             rep["columns"] = [{"label": lab} for lab in labels]
+        for col in rep["columns"]:
+            if col["label"] in caps:
+                col["caption"] = caps[col["label"]]
             rep["rows"] = [{"label": rl, "cells": [None if c is None else {"label": lab, "path": str(c[1]),
                                                                            "size": list(c[0][:2]),
                                                                            **({"frame": c[2]} if c[2] else {})}
                                                    for lab, c in zip(labels, row)]}
                            for rl, row in zip(row_labels, cells)]
-        rep["refs"] = [{"label": lab, "path": str(p), "size": list(img[:2])} for p, lab, img in refs]
+        rep["refs"] = [dict({"label": lab, "path": str(p), "size": list(img[:2])},
+                            **({"caption": caps[lab]} if lab in caps else {})) for p, lab, img in refs]
+        rep["crop"] = parse_crop(a.crop) if a.crop is not None else None
+        rep["layout"] = layout
         rep["appended"] = [{"label": lab, "path": str(p), "size": list(img[:2])} for p, lab, img in appended]
         rep.update({"diff": diffs if a.diff else None, "keep_rows": kept if a.keep_rows else None,
                     "problems": problems, "notes": notes, "ok": not failed})
@@ -539,7 +926,7 @@ def main():
         extra = {"options": "", "grid": f" · grid {len(cells)}x{len(labels)}",
                  "strip": f" · {len(cells)} strips, frames {a.strip} px"}[mode]
         print(f"compare_sheet · {a.out} {w}x{h} · zooms " + ",".join(f"x{z}" for z in zooms) + extra
-              + (" · diff row" if a.diff else ""))
+              + (" · diff row" if a.diff else "") + (f" · crop {a.crop}" if a.crop else ""))
         for i, row in enumerate(cells):
             if mode == "strip":
                 n = sum(1 for c in row if c)

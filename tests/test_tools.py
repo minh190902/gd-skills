@@ -1075,6 +1075,60 @@ class PixelCheckTest(unittest.TestCase):
         self.assertIn("pixel_check · 2 images", out)
         self.assertIn("x2_5.png [non-uniform-grid]", out)
 
+    def test_ignore_boxes_skip_ui_text_in_a_capture(self):
+        cap = px_scale(px_sprite(48, 48, 1, bg=(90, 120, 70, 255)), 3)      # a capture at x3, no transparency
+        for y in range(9, 33):                                             # "UI text" drawn at screen resolution
+            for x in range(9, 69):
+                cap[y][x] = (250, 250, 250, 255) if (x * 7 + y * 3) % 5 < 2 else (10, 10, 10, 255)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "captures").mkdir()
+            write_png(root / "captures" / "shot.png", cap)
+            shot = root / "captures" / "shot.png"
+            code, rep = self.check(shot, "--scale", "3")
+            self.assertEqual(code, 1)
+            self.assertIn("non-uniform-grid", self.codes(rep))
+            code, rep = self.check(shot, "--scale", "3", "--ignore-box", "6,6,71,35")
+            self.assertEqual(code, 0, rep)
+            self.assertEqual(rep["images"][0]["ignored_pixels"], 66 * 30)
+            self.assertEqual(rep["images"][0]["grid"]["bad_cells_pct"], 0.0)
+            code, rep = self.check(shot, "--ignore-box", "6,6,71,35")                # the grid is found again
+            self.assertEqual((code, rep["images"][0]["grid"]["scale"]), (0, 3))
+            (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"rules": [
+                {"match": "*captures/*", "scale": 3, "ignore_boxes": [[6, 6, 71, 35], [500, 500, 600, 600]]}]}}),
+                encoding="utf-8")
+            code, rep = self.check(shot)                                          # a box off the image is fine
+            self.assertEqual(code, 0, rep)
+            self.assertEqual(rep["images"][0]["rule"], "*captures/*")
+            for bad in ("1,2,3", "5,5,4,9", "a,b,c,d", "-1,0,3,3"):
+                self.assertEqual(run_rc(PIXEL_CHECK, shot, f"--ignore-box={bad}")[0], 2, bad)
+            (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"ignore_boxes": [[1, 2, 3]]}}),
+                                                 encoding="utf-8")
+            self.assertEqual(run_rc(PIXEL_CHECK, shot)[0], 2)
+
+    def test_match_as_applies_family_rules_to_scratch_variants(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "design").mkdir(parents=True)
+            (root / "docs" / "design" / "gd.config.json").write_text(json.dumps(
+                {"pixel_art": {"rules": [{"match": "*portraits/*", "max_colors": 5}]}}), encoding="utf-8")
+            (root / "scratch").mkdir()
+            write_png(root / "scratch" / "face_b.png", self.sprite)               # 14 colours, cap 5 for portraits
+            var = root / "scratch" / "face_b.png"
+            code, rep = self.check(var)
+            self.assertEqual(code, 0, rep)                                        # silently the defaults
+            self.assertIsNone(rep["images"][0]["rule"])
+            code, out = run_rc(PIXEL_CHECK, var)
+            self.assertIn("rule none (defaults)", out)
+            for as_path in ("art/portraits/", "art/portraits/face.png", "art\\portraits\\"):
+                code, rep = self.check(var, "--match-as", as_path)
+                self.assertEqual(code, 1, as_path)
+                self.assertEqual(self.codes(rep), ["too-many-colors"])
+                self.assertEqual(rep["images"][0]["rule"], "*portraits/*")
+                self.assertEqual(rep["images"][0]["path"], "scratch/face_b.png")   # still named where it is
+            code, out = run_rc(PIXEL_CHECK, var, "--match-as", "art/portraits/")
+            self.assertIn("rule *portraits/*", out)
+
     def test_colour_cap_per_frame_of_a_strip(self):
         def frame(seed):                                          # 8 colours per frame, different in each frame
             cols = [((seed * 40 + i * 25) % 256, (seed * 90 + i * 11) % 256, 60 + i * 20, 255) for i in range(8)]
@@ -1124,6 +1178,71 @@ class PixelCheckTest(unittest.TestCase):
             self.assertEqual((code, rep["images"][0]["frames"], self.codes(rep)), (1, 2, ["too-many-colors"]))
             config({"frames": 0})
             self.assertEqual(self.check(fire)[0], 2)
+
+
+def make_ttf(path):
+    """A tiny TrueType font for the caption tests: E (a simple glyph with a curve), an accent, and two
+    composites: \u00c9 (E + accent) and \u1ebe (E + accent + accent, a Vietnamese capital)."""
+    import struct
+
+    def simple(contours):
+        pts = [pt for c in contours for pt in c]
+        xs, ys = [pt[0] for pt in pts], [pt[1] for pt in pts]
+        out = struct.pack(">hhhhh", len(contours), min(xs), min(ys), max(xs), max(ys))
+        end = -1
+        for c in contours:
+            end += len(c)
+            out += struct.pack(">H", end)
+        out += struct.pack(">H", 0) + bytes(pt[2] for pt in pts)
+        for axis in (0, 1):
+            last = 0
+            for pt in pts:
+                out += struct.pack(">h", pt[axis] - last)
+                last = pt[axis]
+        return out
+
+    def composite(parts):
+        out = struct.pack(">hhhhh", -1, 0, 0, 600, 1000)
+        for k, (g, dx, dy) in enumerate(parts):
+            flags = 0x1 | 0x2 | (0x20 if k < len(parts) - 1 else 0)
+            out += struct.pack(">HHhh", flags, g, dx, dy)
+        return out
+    e_glyph = simple([[(50, 0, 1), (550, 0, 1), (550, 120, 1), (180, 120, 1), (180, 300, 1), (450, 300, 1),
+                       (450, 420, 1), (180, 420, 1), (180, 580, 1), (550, 580, 1), (550, 700, 1), (50, 700, 1)],
+                      [(250, 150, 1), (400, 150, 1), (420, 220, 0), (250, 260, 1)]])
+    accent = simple([[(250, 0, 1), (400, 0, 1), (400, 120, 1), (250, 120, 1)]])
+    glyphs = [b"", b"", e_glyph, accent, composite([(2, 0, 0), (3, 0, 760)]),
+              composite([(2, 0, 0), (3, 0, 760), (3, 180, 880)])]
+    cmap_chars = {0x20: 1, 0x45: 2, 0xC9: 4, 0x1EBE: 5}
+    glyf, loca = b"", []
+    for g in glyphs:
+        loca.append(len(glyf))
+        glyf += g + b"\0" * (-len(g) % 4)
+    loca.append(len(glyf))
+    n = len(glyphs)
+    head = struct.pack(">IIIIHHqqhhhhHHhhh", 0x10000, 0, 0, 0x5F0F3CF5, 0, 1000, 0, 0, 0, -200, 600, 1000,
+                       0, 8, 2, 1, 0)
+    hhea = struct.pack(">IhhhHhhhhhhhhhhhH", 0x10000, 800, -200, 0, 600, 0, 0, 600, 1, 0, 0, 0, 0, 0, 0, 0, n)
+    maxp = struct.pack(">IH", 0x5000, n)
+    hmtx = b"".join(struct.pack(">Hh", 600 if g else 300, 0) for g in glyphs)
+    codes = sorted(cmap_chars) + [0xFFFF]
+    seg = len(codes)
+    sub = struct.pack(">HHHHHHH", 4, 0, 0, seg * 2, 0, 0, 0)
+    sub += b"".join(struct.pack(">H", c) for c in codes) + b"\0\0"
+    sub += b"".join(struct.pack(">H", c) for c in codes)
+    sub += b"".join(struct.pack(">H", (cmap_chars.get(c, 1) - c) & 0xFFFF) for c in codes)
+    sub += b"\0\0" * seg
+    sub = sub[:2] + struct.pack(">H", len(sub)) + sub[4:]
+    cmap = struct.pack(">HHHHI", 0, 1, 3, 1, 12) + sub
+    tables = {"cmap": cmap, "glyf": glyf, "head": head, "hhea": hhea, "hmtx": hmtx,
+              "loca": b"".join(struct.pack(">I", v) for v in loca), "maxp": maxp}
+    out = struct.pack(">IHHHH", 0x10000, len(tables), 0, 0, 0)
+    offset, body = 12 + 16 * len(tables), b""
+    for tag in sorted(tables):
+        data = tables[tag] + b"\0" * (-len(tables[tag]) % 4)
+        out += struct.pack(">4sIII", tag.encode(), 0, offset + len(body), len(tables[tag]))
+        body += data
+    Path(path).write_bytes(out + body)
 
 
 class CompareSheetTest(unittest.TestCase):
@@ -1369,6 +1488,90 @@ class CompareSheetTest(unittest.TestCase):
             self.assertEqual(run_rc(COMPARE_SHEET, root / "s5.png", files[0], "--ref",
                                     f"{root / 'sibling.png'}:Bái")[0], 2)
             self.assertEqual(run_rc(COMPARE_SHEET, root / "s5.png", files[0], "--append", str(root / "nope.png"))[0], 2)
+
+    def test_captions_in_any_language_with_a_truetype_font(self):
+        a = [[(200, 30, 30, 255)] * 8 for _ in range(8)]
+        b = [[(30, 30, 200, 255)] * 8 for _ in range(8)]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "a.png", a)
+            write_png(root / "b.png", b)
+            make_ttf(root / "f.ttf")
+            args = [root / "a.png", root / "b.png", "--zoom", "1", "--bg", "ffffff", "--font", root / "f.ttf"]
+            code, out = run_rc(COMPARE_SHEET, root / "plain.png", *args, "--json")
+            self.assertEqual(code, 0, out)
+            plain = json.loads(out)
+            code, out = run_rc(COMPARE_SHEET, root / "cap.png", *args, "--caption", "a=E \u00c9 E\u0301",
+                               "--caption", "B=\u1ebe", "--json")
+            self.assertEqual(code, 0, out)
+            rep = json.loads(out)
+            self.assertEqual([c.get("caption") for c in rep["columns"]], ["E \u00c9 \u00c9", "\u1ebe"])  # NFC
+            self.assertGreater(rep["size"][1], plain["size"][1])
+            self.assertGreater(rep["size"][0], plain["size"][0])                 # columns widen for captions
+            w, h, rows = self.read(root / "cap.png")
+            cols = rep["layout"]["columns"]
+            self.assertEqual([c["label"] for c in cols], ["A", "B"])
+            top = plain["size"][1] - 16                                           # below the letters
+
+            def ink(c):
+                return sum(1 for y in range(top, h) for x in range(c["x"][0], c["x"][1] + 1)
+                           if sum(rows[y][x][:3]) < 300)
+            self.assertGreater(ink(cols[0]), 0)
+            self.assertGreater(ink(cols[1]), 0)
+            self.assertTrue(any(0 < sum(p[:3]) < 3 * 240 and p[:3] != (17, 17, 17)
+                                for r in rows[top:] for p in r))                 # smoothed caption edges
+            x0 = cols[0]["x"][0]
+            self.assertEqual(rows[rep["layout"]["rows"][0]["y"][1]][x0 + (cols[0]["x"][1] - x0 - 7) // 2][:3],
+                             (200, 30, 30))                                       # layout points at the art
+
+            def caption_ink(text):
+                code, out = run_rc(COMPARE_SHEET, root / "one.png", root / "a.png", "--zoom", "1", "--bg", "ffffff",
+                                   "--font", root / "f.ttf", "--caption", f"A={text}", "--json")
+                self.assertEqual(code, 0, out)
+                below = json.loads(out)["layout"]["rows"][0]["y"][1] + 24 + 56     # under the letter row
+                _, hh, rr = self.read(root / "one.png")
+                return sum(1 for r in rr[below:] for p in r if sum(p[:3]) < 300)
+            self.assertGreater(caption_ink("\u1ebe"), caption_ink("\u00c9"))     # composites draw their accents
+            self.assertGreater(caption_ink("\u00c9"), caption_ink("E"))
+            for bad in (["--caption", "A=EZ"],                                    # no glyph for Z
+                        ["--caption", "Q=E"],                                     # no such column
+                        ["--caption", "A"],
+                        ["--caption", "A=E", "--caption", "A=E"]):
+                self.assertEqual(run_rc(COMPARE_SHEET, root / "x.png", *args, *bad)[0], 2, bad)
+            (root / "bad.ttf").write_bytes(b"OTTO" + b"\0" * 40)
+            for font in (root / "bad.ttf", root / "missing.ttf", root / "a.png"):
+                code, out = run_rc(COMPARE_SHEET, root / "x.png", root / "a.png", "--font", font, "--caption", "A=E",
+                                   "--json")
+                self.assertEqual(code, 2, font)
+                self.assertIn("font", json.loads(out)["error"])
+
+    def test_crop_measures_the_object_not_the_capture(self):
+        old = [[(40 + (x * 3) % 50, 90, 60, 255) for x in range(160)] for _ in range(120)]
+        new = [r[:] for r in old]
+        for y in range(50, 58):                                    # an 8x8 change in a 160x120 capture
+            new[y][70:78] = [(240, 200, 30, 255)] * 8
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "old.png", old)
+            write_png(root / "new.png", new)
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", "--diff", "--json")
+            self.assertEqual(code, 1)                              # 0.33 % of the capture: a near twin
+            self.assertEqual([p["code"] for p in json.loads(out)["problems"]], ["near-identical"])
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", "--diff",
+                               "--crop", "64,44,83,63", "--json")
+            self.assertEqual(code, 0, out)
+            rep = json.loads(out)
+            self.assertEqual(rep["crop"], [64, 44, 83, 63])
+            self.assertEqual(rep["columns"][0]["size"], [20, 20])
+            self.assertEqual(rep["diff"][0]["changed_pct"], 16.0)
+            self.assertEqual(rep["diff"][0]["bbox"], [6, 6, 13, 13])  # in the crop's pixels
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", "--crop",
+                               "64,44,83,63")
+            self.assertIn("crop 64,44,83,63", out)
+            for bad in (["--crop", "0,0,160,10"], ["--crop", "5,5,2,9"], ["--crop", "1,2"],
+                        ["--crop", "0,0,9,9", "--strip", "10"]):
+                self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", *bad)[0],
+                                 2, bad)
 
     def test_strip_contact_sheet(self):
         frames = [px_sprite(10, 12, 40 + k) for k in range(4)]

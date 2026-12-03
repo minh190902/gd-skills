@@ -2,7 +2,8 @@
 """Check pixel-art PNGs: one pixel grid, no semi-transparent pixels, a colour cap, few orphan pixels.
 
   python -I pixel_check.py TARGET [TARGET ...] [--json] [--strict] [--config PATH] [--max-colors N]
-                           [--scale N|auto] [--frame-width N]
+                           [--scale N|auto] [--frame-width N] [--ignore-box X0,Y0,X1,Y1]...
+                           [--match-as PATH]
 
 Each TARGET is a PNG file or a folder (searched recursively for *.png; folders starting with "." are
 skipped); several targets give one merged report (an image named twice is checked once). Images can
@@ -32,6 +33,9 @@ all of them. Every key is optional:
                    sprites sit around 1-45, dithered ground 60-80, an AI image straight from the model
                    several hundred; set a lower value per family with a rule)
   allow_partial_alpha  true: do not report semi-transparent pixels (default false)
+  ignore_boxes     a list of [x0, y0, x1, y1] boxes in image pixels (inclusive) that every check skips:
+                   UI text, a HUD or a debug overlay drawn at screen resolution in a capture. Ignored
+                   pixels count as transparent for colours and orphans and hold no grid edges.
   exclude          fnmatch patterns of paths to skip, relative to the game root (* also crosses folders)
   rules            a list of objects {"match": pattern, ...any key above except exclude and rules};
                    the first rule whose pattern matches an image's path (relative to the game root,
@@ -39,7 +43,12 @@ all of them. Every key is optional:
                    Example: {"match": "*units/*", "max_colors": 26}, {"match": "*tiles*", "max_colors": 12,
                    "tile": 32}, {"match": "*captures/*", "scale": 3}
 Command-line --max-colors, --scale and --frame-width override the config for every image
-(--frame-width replaces any tile or frames scope).
+(--frame-width replaces any tile or frames scope); --ignore-box (repeatable) adds a box to every
+image's ignore_boxes.
+--match-as PATH: match the rules as if every image sat at PATH (relative to the game root) instead
+of where it is; a PATH ending in "/" is a folder and each image keeps its file name. Use it for
+variants in a scratch folder, which no family pattern matches: without it they get the defaults.
+Every image's report names the rule that matched ("rule": its pattern, or null for the defaults).
 
 Checks (problem = exit 1; note = exit 1 only with --strict):
   non-uniform-grid  problem  the image is not made of whole, equal pixels:
@@ -105,11 +114,12 @@ DEFAULTS = {
     "max_bad_cells": 2.0,
     "orphan_permille": 100,
     "allow_partial_alpha": False,
+    "ignore_boxes": [],
     "exclude": [],
     "rules": [],
 }
 RULE_KEYS = {"scale", "max_colors", "tile", "frame_width", "frames", "tolerance", "max_bad_cells", "orphan_permille",
-             "allow_partial_alpha"}
+             "allow_partial_alpha", "ignore_boxes"}
 ALIGN_MIN = 0.90          # share of edges on one residue for a whole-number scale
 PERIOD_MIN = 0.62         # edge weight following one spacing (art drawn at 1:1 stays under 0.56)
 MIN_EDGE_LINES = 60       # columns/rows with edges needed before judging a spacing
@@ -281,6 +291,7 @@ def check_keys(section, known, p, where):
             "max_bad_cells": isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100,
             "orphan_permille": isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0,
             "allow_partial_alpha": isinstance(v, bool),
+            "ignore_boxes": isinstance(v, list) and all(valid_box(b) for b in v),
             "exclude": isinstance(v, list) and all(isinstance(x, str) for x in v),
             "rules": isinstance(v, list),
         }[k]
@@ -288,16 +299,35 @@ def check_keys(section, known, p, where):
             raise BadInput(f"{p}: {where}.{k} has the wrong type or range")
 
 
-def settings_for(cfg, rel, cli):
+def valid_box(b):
+    return (isinstance(b, list) and len(b) == 4 and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0
+                                                        for v in b) and b[0] <= b[2] and b[1] <= b[3])
+
+
+def parse_box(s):
+    try:
+        box = [int(v) for v in s.split(",")]
+    except ValueError:
+        box = None
+    if not valid_box(box):
+        raise BadInput(f"--ignore-box must be X0,Y0,X1,Y1 (whole numbers, inclusive, X0<=X1, Y0<=Y1), got {s!r}")
+    return box
+
+
+def settings_for(cfg, rel, cli, boxes=()):
+    """The settings for one image and the pattern of the rule that matched (None: the defaults)."""
     s = {k: cfg[k] for k in RULE_KEYS}
+    matched = None
     for rule in cfg["rules"]:
         if fnmatch.fnmatch(rel, rule["match"]) or fnmatch.fnmatch(rel.rsplit("/", 1)[-1], rule["match"]):
             s.update({k: v for k, v in rule.items() if k != "match"})
+            matched = rule["match"]
             break
     s.update({k: v for k, v in cli.items() if v is not None})
     if cli.get("frame_width") is not None:
         s["tile"] = s["frames"] = None
-    return s
+    s["ignore_boxes"] = list(s["ignore_boxes"]) + list(boxes)
+    return s, matched
 
 
 # ---------------------------------------------------------------- analysis
@@ -310,13 +340,17 @@ def same(p, q, tol):
         and abs(p[3] - q[3]) <= tol
 
 
-def edge_profiles(w, h, rows, tol):
-    """Edge counts per column boundary (hx[x]: between x-1 and x) and per row boundary, plus run lengths."""
+def edge_profiles(w, h, rows, tol, ign=None):
+    """Edge counts per column boundary (hx[x]: between x-1 and x) and per row boundary, plus run lengths.
+    ign: rows of 0/1 flags; a pair of pixels with an ignored one holds no edge."""
     hx, hy = [0] * w, [0] * h
     runs1 = runs = 0
     for y in range(h):
         row, last = rows[y], None
+        skip = ign[y] if ign else None
         for x in range(1, w):
+            if skip and (skip[x - 1] or skip[x]):
+                continue
             if not same(row[x - 1], row[x], tol):
                 hx[x] += 1
                 if last is not None:
@@ -326,8 +360,11 @@ def edge_profiles(w, h, rows, tol):
     lasts = [None] * w
     for y in range(1, h):
         a, b = rows[y - 1], rows[y]
+        skip_a, skip_b = (ign[y - 1], ign[y]) if ign else (None, None)
         cnt = 0
         for x in range(w):
+            if skip_a and (skip_a[x] or skip_b[x]):
+                continue
             if not same(a[x], b[x], tol):
                 cnt += 1
                 if lasts[x] is not None:
@@ -428,10 +465,12 @@ def holes(hist, kmax=16):
     return None
 
 
-def bad_cells(w, h, rows, k, ox, oy, tol):
+def bad_cells(w, h, rows, k, ox, oy, tol, ign=None):
     bad = cells = 0
     for cy in range(oy, h - k + 1, k):
         for cx in range(ox, w - k + 1, k):
+            if ign and any(any(ign[y][cx:cx + k]) for y in range(cy, cy + k)):
+                continue                                         # a cell touching an ignored box
             first = rows[cy][cx]
             opaque = False
             uniform = True
@@ -480,10 +519,27 @@ def colors_of(art, x0=0, y0=0, x1=None, y1=None):
     return out
 
 
-def check_image(path, shown, s):
+def ignore_mask(w, h, boxes):
+    """Rows of 0/1 flags for the ignored boxes (clipped to the image) and the number of ignored pixels, or
+    (None, 0) when no box falls on the image."""
+    boxes = [(b[0], b[1], min(b[2], w - 1), min(b[3], h - 1)) for b in boxes if b[0] < w and b[1] < h]
+    if not boxes:
+        return None, 0
+    ign = [bytearray(w) for _ in range(h)]
+    for x0, y0, x1, y1 in boxes:
+        for y in range(y0, y1 + 1):
+            ign[y][x0:x1 + 1] = b"\x01" * (x1 - x0 + 1)
+    return ign, sum(sum(r) for r in ign)
+
+
+def check_image(path, shown, s, rule=None):
     w, h, rows = read_png(path)
     tol = s["tolerance"]
-    res = {"path": shown, "size": [w, h], "problems": [], "notes": []}
+    res = {"path": shown, "size": [w, h], "rule": rule, "problems": [], "notes": []}
+    ign, n_ign = ignore_mask(w, h, s["ignore_boxes"])
+    if ign:                                                      # ignored pixels count as transparent
+        res["ignored_pixels"] = n_ign
+        rows = [[(0, 0, 0, 0) if m else p for p, m in zip(r, mr)] for r, mr in zip(rows, ign)]
 
     grid_failed = False
 
@@ -497,7 +553,7 @@ def check_image(path, shown, s):
             "pixel art keeps alpha 0 or 255: fade with a dither or by removing pixels; if this is a shadow or "
             "light layer, allow it with a rule (allow_partial_alpha)")
 
-    hx, hy, runs, runs1 = edge_profiles(w, h, rows, tol)
+    hx, hy, runs, runs1 = edge_profiles(w, h, rows, tol, ign)
     expected = s["scale"] if s["scale"] != "auto" else None
     limit = max(1, min(MAX_K, w // 2, h // 2))
     k, f, ox, oy = integer_scale(hx, hy, limit)
@@ -514,7 +570,7 @@ def check_image(path, shown, s):
                 "re-export at a whole-number scale with nearest-neighbour filtering, or fix the expected scale")
         k = expected
     if k > 1:
-        bad, cells = bad_cells(w, h, rows, k, ox, oy, tol)
+        bad, cells = bad_cells(w, h, rows, k, ox, oy, tol, ign)
         pct = 100.0 * bad / cells if cells else 0.0
         grid.update({"cells": cells, "bad_cells_pct": round(pct, 2)})
         if pct > s["max_bad_cells"] and not grid_failed:
@@ -645,6 +701,10 @@ def main():
     ap.add_argument("--scale", metavar="N|auto", help="expected size of one art pixel in the image")
     ap.add_argument("--frame-width", type=int, metavar="N",
                     help="images are strips of frames N art pixels wide: the colour cap applies per frame")
+    ap.add_argument("--ignore-box", action="append", metavar="X0,Y0,X1,Y1",
+                    help="skip this box of image pixels (inclusive), e.g. UI text in a capture (repeatable)")
+    ap.add_argument("--match-as", metavar="PATH",
+                    help="match the config rules as if the images sat at PATH (a folder when it ends in /)")
     a = ap.parse_args()
     try:
         targets = []
@@ -658,6 +718,8 @@ def main():
         first = targets[0][1]
         cfg, cfg_path, root = find_config(first, a.config)
         cli = {"max_colors": a.max_colors, "frame_width": a.frame_width}
+        boxes = [parse_box(b) for b in a.ignore_box or []]
+        match_as = a.match_as.replace("\\", "/") if a.match_as else None
         if a.max_colors is not None and a.max_colors < 1:
             raise BadInput("--max-colors must be at least 1")
         if a.frame_width is not None and a.frame_width < 1:
@@ -688,7 +750,11 @@ def main():
         results = []
         for f in files.values():
             rel = rel_path(f, base)
-            results.append(check_image(f, rel, settings_for(cfg, rel, cli)))
+            as_rel = rel
+            if match_as:
+                as_rel = match_as + f.name if match_as.endswith("/") else match_as
+            s, rule = settings_for(cfg, as_rel, cli, boxes)
+            results.append(check_image(f, rel, s, rule))
     except BadInput as e:
         if a.json:
             print(json.dumps({"tool": "pixel_check", "error": str(e)}, ensure_ascii=False))
@@ -711,6 +777,10 @@ def main():
             per_frame = f" ({r['frames']} frames, at most {r['max_frame_colors']} each)" if "frames" in r else ""
             head = (f"{r['path']} {r['size'][0]}x{r['size'][1]} · pixels {scale} · {r['colors']} colours{per_frame} · "
                     f"orphans {r['orphan_permille']}‰")
+            if cfg["rules"]:
+                head += f" · rule {r['rule']}" if r["rule"] else " · rule none (defaults)"
+            if r.get("ignored_pixels"):
+                head += f" · {r['ignored_pixels']} px ignored"
             items = [("PROBLEM", i) for i in r["problems"]] + [("note", i) for i in r["notes"]]
             if not items:
                 print(f"ok      {head}")
