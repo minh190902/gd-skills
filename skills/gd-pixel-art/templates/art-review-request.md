@@ -12,6 +12,8 @@ Copy into the message to the owner. Plain language only: no internal codes, file
 - **<C>** <what is different>.
 - **<D>** <optional>.
 
+**What changed:** <per option: changed share and region from `compare_sheet.py --diff`; everything else is the same as the current version>.
+
 **In the game:** <captures at each target resolution, e.g. 1920x1080 and 1280x800> · <clip or frame strip if it moves> · conditions: <time of day, lights, zoom>.
 
 **Numbers (guards, not verdicts):** <checker result: problems and notes> · <one or two measured values that matter, and how they were measured>.
@@ -31,7 +33,8 @@ Copy into the message to the owner. Plain language only: no internal codes, file
 
 Checklist before sending:
 - [ ] The current version is a column, if one exists.
-- [ ] 2-4 options; each differs visibly at 1x (`compare_sheet.py` exit 0).
+- [ ] 2-4 options; each differs visibly at 1x (`compare_sheet.py` exit 0); the diff row shows only the intended changes.
+- [ ] Every weak point named has a location and was checked on a zoomed crop.
 - [ ] Captures at every target resolution; a clip for anything that moves.
 - [ ] The asset shown alone and in composite.
 - [ ] No internal codes without a description.

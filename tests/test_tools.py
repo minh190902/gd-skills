@@ -1126,6 +1126,40 @@ class CompareSheetTest(unittest.TestCase):
             self.assertEqual([n["code"] for n in json.loads(out)["notes"]], ["too-many-options"])
             self.assertEqual(run_rc(COMPARE_SHEET, root / "s5.png", *others, "--zoom", "1", "--strict")[0], 1)
 
+    def test_diff_row_against_the_baseline(self):
+        old = px_sprite(32, 32, 4)
+        new = [r[:] for r in old]
+        for y in range(10, 14):                                   # a 6x4 patch changes, nothing else
+            for x in range(5, 11):
+                new[y][x] = (250, 240, 120, 255)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "old.png", old)
+            write_png(root / "new.png", new)
+            write_png(root / "same.png", old)
+            write_png(root / "other.png", px_sprite(20, 20, 5))
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", root / "same.png",
+                               root / "other.png", "--diff", "--zoom", "1,2", "--min-diff", "0", "--json")
+            self.assertEqual(code, 0, out)
+            rep = json.loads(out)
+            by = {x["label"]: x for x in rep["diff"]}
+            self.assertEqual(by["B"]["changed"], 24)
+            self.assertEqual(by["B"]["changed_pct"], round(100 * 24 / 1024, 2))
+            self.assertEqual(by["B"]["bbox"], [5, 10, 10, 13])
+            self.assertEqual(by["C"]["changed"], 0)
+            self.assertIsNone(by["C"]["bbox"])
+            self.assertIsNone(by["D"]["changed"])
+            self.assertEqual([n["code"] for n in rep["notes"]], ["diff-size-mismatch"])
+            _, _, rows = self.read(root / "s.png")
+            magenta = sum(1 for r in rows for p in r if p[:3] == (255, 0, 255))
+            self.assertEqual(magenta, 24 * 2 * 2)                 # diff row drawn at the largest zoom
+            code, out = run_rc(COMPARE_SHEET, root / "s2.png", root / "old.png", root / "new.png", "--diff")
+            self.assertEqual(code, 0, out)
+            self.assertIn("box x 5-10, y 10-13", out)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s3.png", root / "old.png", "--diff")[0], 2)
+            code, out = run_rc(COMPARE_SHEET, root / "s4.png", root / "old.png", root / "new.png", "--json")
+            self.assertIsNone(json.loads(out)["diff"])                                  # no diff row unless asked
+
     def test_exit_2_cases(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

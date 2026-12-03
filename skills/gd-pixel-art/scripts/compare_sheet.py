@@ -2,7 +2,7 @@
 """Put art variants side by side at whole-number zooms, with a big letter under each, for the owner to pick.
 
   python -I compare_sheet.py OUT.png IMG [IMG ...] [--zoom 1,2,3] [--bg HEX] [--labels A,B,C]
-                             [--min-diff PCT] [--json] [--strict]
+                             [--min-diff PCT] [--diff] [--json] [--strict]
 
 OUT.png is the sheet to write (its folder must exist). Each IMG is one option, one column: put the
 current version first when there is one, so the owner compares against what ships now. Each zoom is one
@@ -13,13 +13,22 @@ each). Transparent and semi-transparent pixels are blended over the background c
 808080, a neutral grey that shows dark outlines and light highlights alike; try the game's ground
 colour too). The left edge of each row shows its zoom ("x2"). PNG reading and writing is stdlib only.
 
+--diff: the first image is the baseline (the old or current version). One more row, labelled DIFF and
+drawn at the largest zoom, shows each other option as a darkened copy with every pixel that differs
+from the baseline in bright magenta (the baseline column shows the darkened baseline). For each option
+the output gives the changed pixels, their share, and the bounding box of the changes in art pixels
+(x0, y0, x1, y1, inclusive); "bbox": null when nothing changed. Use it before reviewing two versions of
+one asset: review what changed, not what both share. Only images of the baseline's size are compared.
+
 There is no configuration: the sheet is a one-off for a review message.
 
 Checks (problem = exit 1; note = exit 1 only with --strict):
-  near-identical    problem  two options of the same size differ in fewer than PCT % of their pixels
-                             (--min-diff, default 1.0): the owner cannot see a real choice; drop one or
-                             make the difference real
-  too-many-options  note     more than 4 options: an owner compares at most 4 well; split the sheet
+  near-identical      problem  two options of the same size differ in fewer than PCT % of their pixels
+                               (--min-diff, default 1.0): the owner cannot see a real choice; drop one
+                               or make the difference real
+  too-many-options    note     more than 4 options: an owner compares at most 4 well; split the sheet
+  diff-size-mismatch  note     with --diff, an option is not the baseline's size: no diff for it (crop or
+                               export both versions at the same size to compare them)
 The sheet is written even when a check fails.
 
 Exit codes: 0 = sheet written, no problems; 1 = sheet written, problems found (notes too with
@@ -158,6 +167,35 @@ def diff_share(a, b):
     return diff / total if total else 0.0
 
 
+DIFF_MARK = (255, 0, 255, 255)
+
+
+def darken(p, bg):
+    """A pixel blended over the background, then at 30 % brightness."""
+    r, g, b, a = p
+    if a < 255:
+        r, g, b = ((c * a + k * (255 - a)) // 255 for c, k in zip((r, g, b), bg))
+    return (r * 3 // 10, g * 3 // 10, b * 3 // 10, 255)
+
+
+def diff_image(base, img, bg):
+    """(mask image, changed pixels, bbox or None): img darkened, pixels that differ from base in magenta."""
+    w, h = img[0], img[1]
+    rows, n, x0, y0, x1, y1 = [], 0, w, h, -1, -1
+    for y in range(h):
+        row = []
+        for x in range(w):
+            p = img[2][y][x]
+            if p != base[2][y][x]:
+                n += 1
+                x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+                row.append(DIFF_MARK)
+            else:
+                row.append(darken(p, bg))
+        rows.append(row)
+    return (w, h, rows), n, ([x0, y0, x1, y1] if n else None)
+
+
 class Canvas:
     def __init__(self, w, h, bg):
         self.w, self.h, self.bg = w, h, bg
@@ -190,24 +228,29 @@ class Canvas:
                             self.px[i:i + len(block)] = block
 
 
-def build(out, images, zooms, bg, labels):
+def build(out, images, zooms, bg, labels, diff_row=None):
+    """diff_row: None, or one image (or None for no diff) per column, drawn at the largest zoom."""
     ink = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 127 else (238, 238, 238)
     zmax = max(zooms)
-    label_w = max(text_size(f"x{z}", ZOOM_SCALE)[0] for z in zooms) + GAP
+    rows = [(f"x{z}", z, images) for z in zooms]
+    if diff_row is not None:
+        rows.append(("DIFF", zmax, diff_row))
+    label_w = max(text_size(name, ZOOM_SCALE)[0] for name, _, _ in rows) + GAP
     col_w = [max(img[0] * zmax, text_size(lab, LETTER_SCALE)[0]) for img, lab in zip(images, labels)]
-    row_h = [max(img[1] * z for img in images) for z in zooms]
+    row_h = [max([img[1] * z for img in imgs if img] or [0]) for _, z, imgs in rows]
     w = MARGIN + label_w + sum(col_w) + GAP * (len(images) - 1) + MARGIN
-    h = MARGIN + sum(row_h) + GAP * len(zooms) + 7 * LETTER_SCALE + MARGIN
+    h = MARGIN + sum(row_h) + GAP * len(rows) + 7 * LETTER_SCALE + MARGIN
     if w > MAX_SIDE or h > MAX_SIDE:
         raise BadInput(f"the sheet would be {w}x{h} px (limit {MAX_SIDE}); use fewer zooms or fewer options")
     cv = Canvas(w, h, bg)
     y = MARGIN
-    for z, rh in zip(zooms, row_h):
-        _, th = text_size(f"x{z}", ZOOM_SCALE)
-        cv.text(MARGIN, y + max(0, (rh - th) // 2), f"x{z}", ZOOM_SCALE, ink)
+    for (name, z, imgs), rh in zip(rows, row_h):
+        _, th = text_size(name, ZOOM_SCALE)
+        cv.text(MARGIN, y + max(0, (rh - th) // 2), name, ZOOM_SCALE, ink)
         x = MARGIN + label_w
-        for img, cw in zip(images, col_w):
-            cv.image(x + (cw - img[0] * z) // 2, y + rh - img[1] * z, img, z)
+        for img, cw in zip(imgs, col_w):
+            if img:
+                cv.image(x + (cw - img[0] * z) // 2, y + rh - img[1] * z, img, z)
             x += cw + GAP
         y += rh + GAP
     x = MARGIN + label_w
@@ -229,10 +272,12 @@ def main():
     ap.add_argument("--labels", help="comma-separated labels instead of A, B, C ...")
     ap.add_argument("--min-diff", type=float, default=1.0, metavar="PCT",
                     help="options of the same size must differ in at least this %% of pixels (default 1.0)")
+    ap.add_argument("--diff", action="store_true",
+                    help="the first image is the baseline: add a row marking what each option changed")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="notes fail too")
     a = ap.parse_args()
-    problems, notes = [], []
+    problems, notes, diffs, diff_row = [], [], [], None
     try:
         if a.out.suffix.lower() != ".png":
             raise BadInput(f"the sheet must be a .png file: {a.out}")
@@ -259,7 +304,26 @@ def main():
             notes.append({"code": "too-many-options",
                           "message": f"{len(images)} options; an owner compares at most {MAX_OPTIONS} well",
                           "fix": "cut to the 2-4 that really differ, or split the sheet"})
-        w, h = build(a.out, images, zooms, bg, labels)
+        if a.diff:
+            if len(images) < 2:
+                raise BadInput("--diff needs a baseline and at least one other image")
+            base = images[0]
+            diff_row = [(base[0], base[1], [[darken(p, bg) for p in row] for row in base[2]])]
+            for lab, img in zip(labels[1:], images[1:]):
+                if img[:2] != base[:2]:
+                    diff_row.append(None)
+                    diffs.append({"label": lab, "baseline": labels[0], "changed": None, "changed_pct": None,
+                                  "bbox": None})
+                    notes.append({"code": "diff-size-mismatch",
+                                  "message": f"{lab} is {img[0]}x{img[1]}, the baseline {labels[0]} is "
+                                             f"{base[0]}x{base[1]}: no diff",
+                                  "fix": "export both versions at the same size (same crop) to compare them"})
+                    continue
+                mask, n, bbox = diff_image(base, img, bg)
+                diff_row.append(mask)
+                diffs.append({"label": lab, "baseline": labels[0], "changed": n,
+                              "changed_pct": round(100.0 * n / (img[0] * img[1]), 2), "bbox": bbox})
+        w, h = build(a.out, images, zooms, bg, labels, diff_row)
     except BadInput as e:
         if a.json:
             print(json.dumps({"tool": "compare_sheet", "error": str(e)}, ensure_ascii=False))
@@ -272,12 +336,20 @@ def main():
         print(json.dumps({"tool": "compare_sheet", "out": str(a.out), "size": [w, h], "zooms": zooms,
                           "columns": [{"label": lab, "path": str(p), "size": list(img[:2])}
                                       for lab, p, img in zip(labels, a.images, images)],
+                          "diff": diffs if a.diff else None,
                           "problems": problems, "notes": notes, "ok": not failed},
                          ensure_ascii=False, indent=2))
     else:
-        print(f"compare_sheet · {a.out} {w}x{h} · zooms " + ",".join(f"x{z}" for z in zooms))
+        print(f"compare_sheet · {a.out} {w}x{h} · zooms " + ",".join(f"x{z}" for z in zooms)
+              + (" · diff row" if a.diff else ""))
         for lab, p, img in zip(labels, a.images, images):
             print(f"  {lab:4} {p} {img[0]}x{img[1]}")
+        for d in diffs:
+            if d["changed"] is None:
+                continue
+            box = (f"box x {d['bbox'][0]}-{d['bbox'][2]}, y {d['bbox'][1]}-{d['bbox'][3]}" if d["bbox"]
+                   else "no change")
+            print(f"  diff {d['label']} vs {d['baseline']}: {d['changed_pct']}% changed ({d['changed']} px) · {box}")
         for kind, items in (("PROBLEM", problems), ("note", notes)):
             for it in items:
                 print(f"{kind:7} [{it['code']}] {it['message']}\n        fix: {it['fix']}")

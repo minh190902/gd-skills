@@ -47,7 +47,7 @@ Skill output docs live next to the design dir: `<game_root>/docs/{specs,prototyp
 | `moves_log.py <target> list/check/add/default/remove` | gd-originality | Does this idea match a genre default or a move the game already used? |
 | `shader_audit.py <game_root> [--images PATH]` | gd-shaders | Do the shaders, texture filtering and rendered images keep the art style and palette? |
 | `pixel_check.py <art_or_captures> [--scale N] [--max-colors N]` | gd-pixel-art | Is the art on one whole-pixel grid, without semi-transparent pixels, within its colour cap? |
-| `compare_sheet.py OUT.png IMG...` | gd-pixel-art | A lettered side-by-side sheet at whole-number zooms for the owner to pick from |
+| `compare_sheet.py OUT.png IMG... [--diff]` | gd-pixel-art | A lettered side-by-side sheet at whole-number zooms for the owner to pick from; with `--diff`, what each option changed against the baseline |
 
 Decisions the user must make are presented as decision cards: [references/decision-cards.md](references/decision-cards.md).
 

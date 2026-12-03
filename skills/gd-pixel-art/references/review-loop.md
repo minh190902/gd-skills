@@ -3,6 +3,7 @@
 The owner decides what the game looks like. The agent's job is to make that decision quick and well informed: a picture to look at, a plain question, a recommendation, and an honest list of what is still weak.
 
 ## Contents
+- [Reviewing images](#reviewing-images)
 - [Comparison sheets](#comparison-sheets)
 - [In-engine captures](#in-engine-captures)
 - [Asking the owner](#asking-the-owner)
@@ -12,9 +13,41 @@ The owner decides what the game looks like. The agent's job is to make that deci
 - [Delegated work](#delegated-work)
 - [Records](#records)
 
+## Reviewing images
+Use this whenever images are judged: your own before showing them, someone else's, or a set of versions handed over for a verdict. Reviewers (people and models alike) fail in four repeatable ways: they report defects that are not in the image, they fault a feature that both versions share, they pick the older version and praise the very flaw that was fixed, and they describe a symptom ("speckle") without finding its cause (a broken grid). A harsher review is not a better one: catching more flaws is worth little if approved art no longer passes.
+
+**Procedure**
+1. **Sort the inputs.** For each asset, find the baseline: the version the owner marked approved or current. If none is marked, ask, or treat the review as having no baseline. Group versions of the same asset together.
+2. **Diff every version pair.** `compare_sheet.py sheet.png baseline.png other.png --diff --json`. Read the changed share and the box first. Review only inside the changed region; everything outside it is shared and cannot decide between the versions. 0 % changed means the versions are the same image: say so.
+3. **Run the checker on every image.** `pixel_check.py` (with `--scale N` for captures at zoom N). Report causes before symptoms:
+
+   | What you see | Likely cause | Check |
+   |---|---|---|
+   | Speckle, noise, many single pixels, "orphans" | broken grid (non-integer resize, unfixed AI image) or smoothing | `non-uniform-grid`, `too-many-colors` note |
+   | Soft or doubled edges, a halo | semi-transparent pixels, linear filtering | `partial-alpha`; `shader_audit.py` (gd-shaders) |
+   | Muddy colour, "off" shading | too many colours, colours outside the palette | `too-many-colors`; `shader_audit.py --images` |
+   | Blur only in captures | sub-pixel position, non-integer zoom, filtering in the engine | `pixel_check.py --scale N` on the capture |
+
+4. **Locate and verify each defect.** Write where it is (x,y in art pixels, or a named region such as "left cheek", "roof ridge, right third"), crop that region, zoom x4-x6, and confirm the pixels are there. With a version pair, check whether the same pixels exist in the other version (the diff mask says so). If you cannot point to it, or it is identical in both versions while you blame only one, drop it.
+5. **Classify.**
+   - Blocking: reads as a different object (a scar, a blemish, a tear, a hole, a stain), floats or lacks ground contact, wrong size against the person ruler, a broken grid or semi-transparent pixels, breaks the family's voice (shading recipe, outline, brightness band), unreadable at game size.
+   - Watch: a matter of taste or polish that does not change what the player reads.
+   - When unsure between the two, it is blocking if a player would misread the object.
+6. **Decide per version pair, in words:** "B fixes X at (x,y); A still has it" or "B changes Y; ask the owner". If the verdict prefers the older version, name the flaw the newer one introduced and where; if you cannot, the verdict is inverted.
+7. **Report.** Baseline differences as questions; "no blocking issue" when there is none (expected for approved art).
+
+**Findings format**
+```
+<asset> — baseline <file or none> · diff <changed %, box> · checker <codes or clean>
+Blocking: <defect> @ <x,y or region> (verified at x<zoom>; in baseline: yes/no) | none
+Watch: <defect> @ <x,y or region> | none
+Questions for the owner: <difference from the baseline, plainly> | none
+Verdict: ship <version> | fix <what> | ask
+```
+
 ## Comparison sheets
 - One sheet per question. Columns are options, rows are whole-number zooms (1x and the game's zooms; add x4-x6 for faces and small props). `compare_sheet.py` builds it.
-- The current version is the first column when one exists, so the owner compares against what ships now.
+- The current version is the first column when one exists, so the owner compares against what ships now. Add `--diff` so a row shows exactly which pixels each option changed.
 - 2-4 options, each with one real difference the owner can see at 1x. If two options differ in under 1 % of their pixels, the sheet fails (exit 1): drop one.
 - Same background for all columns; repeat the sheet on the game's ground colour if contact or outlines matter.
 - Do not mix many variables in one round: one built version plus a sheet of variations of one thing.

@@ -2,6 +2,18 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.7.1] - 2026-12-03
+
+Review fixes for gd-pixel-art after a blind A/B test: with the skill, reviewers caught more flaws but passed fewer approved images, and reviewers in both arms invented defects, judged version pairs backwards and named symptoms instead of causes.
+
+### Added
+- `compare_sheet.py --diff`: the first image is the baseline; an extra row marks every changed pixel in magenta on a darkened copy, and each option gets its changed-pixel count, share and bounding box (text and `--json`). Options of another size get a `diff-size-mismatch` note.
+- gd-pixel-art "Reviewing images" procedure (SKILL.md Workflow C, detail in the review-loop reference): baseline first, diff version pairs and review only what changed, run `pixel_check.py` and report causes before symptoms, give a location for every defect and verify it on an x4-x6 crop, blocking vs watch (anything that reads as another object is blocking), "no blocking issue" as an expected answer; a symptom-to-cause table and a findings format.
+- Anti-patterns: hallucinated defect, critiquing shared features, verdict inverted between versions, naming the symptom not the cause, a blocking flaw filed as a watch item.
+
+### Changed
+- Workflow D, the review request template and the report format show the diff against the current version and list findings with locations.
+
 ## [0.7.0] - 2026-12-03
 
 Pixel art made by an AI agent and approved by a human owner: the lessons of a long art campaign turned into one workflow, two tools and checklists.

@@ -106,7 +106,7 @@ python -I skills/gd-shaders/scripts/shader_audit.py <game_root> [--images shots/
 # Pixel art on one whole-pixel grid, no semi-transparent pixels, colour caps per family, orphan pixels
 python -I skills/gd-pixel-art/scripts/pixel_check.py <art_or_captures> [--scale 3] [--max-colors 26] [--strict]
 # Lettered comparison sheet of art options at whole-number zooms (writes a PNG)
-python -I skills/gd-pixel-art/scripts/compare_sheet.py sheet.png now.png a.png b.png [--zoom 1,2,3]
+python -I skills/gd-pixel-art/scripts/compare_sheet.py sheet.png now.png a.png b.png [--zoom 1,2,3] [--diff]
 ```
 Every script takes `--json` and exits 0 (ok), 1 (problems found; some only with `--strict`), 2 (target missing or wrong kind), so they can run in pre-commit hooks and CI.
 The scripts are regex-based, not full parsers: treat their output as evidence to check, not as ground truth. Limitations are documented in each script's docstring.

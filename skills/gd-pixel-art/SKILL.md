@@ -25,11 +25,12 @@ python -I <skill_dir>/scripts/pixel_check.py shots/ --scale 3 --json      # capt
 python -I <skill_dir>/scripts/pixel_check.py tiles.png --max-colors 12 --strict
 python -I <skill_dir>/scripts/compare_sheet.py review/sheet.png now.png a.png b.png --zoom 1,2,3
 python -I <skill_dir>/scripts/compare_sheet.py review/sheet.png now.png a.png --labels now,a --bg 3a5a2a
+python -I <skill_dir>/scripts/compare_sheet.py review/diff.png old.png new.png --diff --json   # what changed, where
 ```
 - `pixel_check.py` problems (exit 1): `non-uniform-grid` (mixed pixel sizes from a non-integer resize, an AI image never put through a pixel fixer, blur or sub-pixel movement in a capture, or a grid that does not match `--scale`), `partial-alpha` (semi-transparent pixels), `too-many-colors` (over the cap, per image or per tile). Notes (exit 1 only with `--strict`): `orphans` (single pixels with no same-colour neighbour, per thousand), `too-many-colors` with no cap set (over 256 colours at 1:1 usually means smoothing or an unreduced AI image or render).
 - Configuration: the `pixel_art` object (`scale`, `max_colors`, `tile`, `tolerance`, `max_bad_cells`, `orphan_permille`, `allow_partial_alpha`, `exclude`, and `rules` per path pattern so each family gets its own cap). The script's docstring lists them and how the grid is found.
 - What it cannot see: a blotchy downscale that already sits at 1:1, wrong shading, wrong scale, floating objects, anything in motion. Palette conformance is not checked here: use `shader_audit.py --images` from `gd-shaders`.
-- `compare_sheet.py` writes one PNG: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column, the zoom at the left of each row. It fails (exit 1) when two options of the same size differ in under 1 % of their pixels, and notes more than 4 options.
+- `compare_sheet.py` writes one PNG: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column, the zoom at the left of each row. It fails (exit 1) when two options of the same size differ in under 1 % of their pixels, and notes more than 4 options. With `--diff` the first image is the baseline: an extra row marks every changed pixel in magenta on a darkened copy, and the output gives each option's changed-pixel share and the bounding box of the changes (`diff-size-mismatch` note when sizes differ).
 
 A starting configuration (every value is a starting point, tune per game; the first matching rule wins):
 ```json
@@ -124,8 +125,17 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 5. Walk the eye checklist of its family in `references/eye-rules.md`.
 6. Write down what is still weak. Never call art "good" or "done": say "passes the checker" and ask.
 
+### Reviewing images (yours or someone else's)
+Reviewers, human or AI, invent defects, judge two versions backwards, and name symptoms instead of causes. Every review follows these steps (details and the findings format: [references/review-loop.md](references/review-loop.md#reviewing-images)):
+1. **Baseline first.** An image the owner marked approved or current is the baseline: differences from it are questions to the owner, not defects.
+2. **Two versions of one asset: diff before judging.** Run `compare_sheet.py old.png new.png --diff` and review only what changed. A feature both versions share cannot be the reason to prefer one; never praise in one version what you fault in the other.
+3. **Causes before symptoms.** Run `pixel_check.py` on every image under review (`--scale` for captures) and report grid, alpha and colour-count problems first; "speckle" or "orphans" on an image with a broken grid is the grid problem.
+4. **Point to it or drop it.** Every claimed defect gives its location (x,y or a named region) and is checked on a zoomed crop (x4-x6) before it is reported.
+5. **Blocking or watch.** Anything that reads as a different object (a scar, a blemish, a hole, a floating object, a wrong size against a person), a broken grid or a family-voice break is blocking, never a watch item.
+6. **"No blocking issue" is a valid, expected answer.** Approved art should pass; a review that always finds something is miscalibrated.
+
 ## 6. Workflow D — show the owner
-1. Build a sheet with `compare_sheet.py`: the current version as the first column when there is one, then 2-4 options that really differ. Same background for all; the game's ground colour is a good second background.
+1. Build a sheet with `compare_sheet.py`: the current version as the first column when there is one, then 2-4 options that really differ, with `--diff` so the owner sees exactly what each option changed. Same background for all; the game's ground colour is a good second background.
 2. Add the in-engine captures at every target resolution, and a clip for anything that moves.
 3. Under each option give one plain line of what is different ("darker roof, no grass strip"), and the measured numbers if they help, stating how they were measured.
 4. Ask one plain-language question per topic, at most 4 per round, recommendation first with the reason. Never use internal codes (`v3b`, `H/K`, a rule number) without saying what they look like.
@@ -174,11 +184,18 @@ Steps of the AI route and its pixel fixer: [references/routes.md](references/rou
 | Excluding a route by assumption | One-asset experiment on a sheet |
 | Using art whose licence was not checked | Licence chain first; temporary marking otherwise |
 | Silently tuning the checker until art passes | Keep the failure visible; change a threshold only with a recorded reason |
+| Hallucinated defect (a pixel, tear or mark that is not there) | Give x,y, check it on an x4-x6 crop; no location, no finding |
+| Critiquing shared features (faulting what both versions have) | `--diff` first; judge only the changed region |
+| Verdict inverted between versions (shipping the old one, praising its flaw) | Diff, name which version has the flaw at which location, then decide |
+| Naming the symptom (speckle, noise), not the cause | `pixel_check.py` first; report grid, alpha, colours before symptoms |
+| A blocking flaw filed as a watch item | Reads as another object, broken grid, wrong scale: blocking |
 
 ## Report format
 ```
 Pixel art — <family / asset> (<route>, round <n>)
 Checker: <problems> problems · <notes> notes · worst: <file> <code>
+Diff vs baseline: <changed % · box> | none
+Findings: blocking <defect @ x,y> | none · watch <defect @ x,y> | none
 Captures: <resolutions> · motion: <clip | not moving>
 Eye checklist: <passed items> · still weak: <list>
 Sheet: <path> · options: <letters and one-line differences>
