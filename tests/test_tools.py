@@ -1323,6 +1323,53 @@ class CompareSheetTest(unittest.TestCase):
             self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "base.png", root / "roof.png",
                                     "--keep-rows", "0")[0], 2)
 
+    def test_references_and_appended_rows_are_shown_not_checked(self):
+        base = px_sprite(16, 16, 50)
+        opts = []
+        for k in range(4):                                         # 4 options besides the baseline
+            o = [r[:] for r in base]
+            for y in range(2, 6):
+                o[y][2 + 3 * k:5 + 3 * k] = [(255, 60 * k, 0, 255)] * 3
+            opts.append(o)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "base.png", base)
+            for k, o in enumerate(opts):
+                write_png(root / f"o{k}.png", o)
+            write_png(root / "sibling.png", px_sprite(20, 24, 51))   # another approved asset, another size
+            write_png(root / "twin.png", base)                         # identical to the baseline
+            cap = [[(10 * (x % 20), 90, 40, 255) for x in range(300)] for _ in range(40)]
+            write_png(root / "capture.png", cap)
+            files = [root / "base.png"] + [root / f"o{k}.png" for k in range(4)]
+            ref = f"{root / 'sibling.png'}:roof"                       # an absolute path with a drive on Windows
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", *files, "--diff", "--keep-rows", "2", "--zoom", "1,2",
+                               "--ref", ref, "--ref", str(root / "twin.png"), "--append", f"{root / 'capture.png'}:cap",
+                               "--json")
+            self.assertEqual(code, 0, out)                            # no size mismatch, no row check on refs
+            rep = json.loads(out)
+            self.assertEqual(rep["notes"], [])                        # baseline + 4 options is not too many
+            self.assertEqual([(r["label"], r["size"]) for r in rep["refs"]], [("ROOF", [20, 24]), ("R2", [16, 16])])
+            self.assertEqual([x["label"] for x in rep["diff"]], ["B", "C", "D", "E"])
+            self.assertEqual(len(rep["keep_rows"]), 4)
+            self.assertEqual(rep["appended"][0]["label"], "CAP")
+            w, h, rows = self.read(root / "s.png")
+            self.assertEqual([w, h], rep["size"])
+            self.assertGreaterEqual(w, 300)
+            self.assertEqual(sum(1 for r in rows for p in r if p[:3] == (10, 90, 40)), 15 * 40)   # x1, once
+            code, out = run_rc(COMPARE_SHEET, root / "s2.png", *files, root / "twin.png", "--diff", "--json")
+            self.assertEqual([n["code"] for n in json.loads(out)["notes"]], ["too-many-options"])   # 5 besides
+            code, out = run_rc(COMPARE_SHEET, root / "s3.png", *files[:2], "--ref", str(root / "sibling.png"))
+            self.assertEqual(code, 0, out)
+            self.assertIn("R1  ", out)
+            self.assertIn("(ref, not checked)", out)
+            code, out = run_rc(COMPARE_SHEET, root / "s4.png", *files[:3], "--cols", "3", "--ref",
+                               str(root / "sibling.png"), "--diff", "--json")
+            self.assertEqual(code, 0, out)
+            self.assertEqual([c["label"] for c in json.loads(out)["columns"]], ["A", "B", "C"])
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s5.png", files[0], "--ref",
+                                    f"{root / 'sibling.png'}:Bái")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s5.png", files[0], "--append", str(root / "nope.png"))[0], 2)
+
     def test_strip_contact_sheet(self):
         frames = [px_sprite(10, 12, 40 + k) for k in range(4)]
         strip = [sum((f[y] for f in frames), []) for y in range(12)]                 # 40x12, 4 frames

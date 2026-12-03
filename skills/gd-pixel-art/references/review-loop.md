@@ -52,6 +52,7 @@ Verdict: ship <version> | fix <what> | ask
 - Same background for all columns; repeat the sheet on the game's ground colour if contact or outlines matter.
 - Do not mix many variables in one round: one built version plus a sheet of variations of one thing.
 - Under each letter, one plain line of what differs, plus measured numbers if they help (colour count, orphans per thousand, dark-pixel share), with how they were measured.
+- One sheet per question can carry everything: options, `--diff`, an approved sibling as `--ref` (shown, never diffed or counted) and engine capture crops as `--append` rows at x1.
 - Labels on the sheet are 1-4 characters of A-Z, 0-9 and `-` (the tool's bitmap font). Captions, and anything in the owner's language, go in the message: one line per letter.
 - Assets x states (burn stages of three houses, open and closed doors of a set): `--cols N`, one asset per row, approved state first, `--keep-rows N` to prove the foot line did not move.
 - Animation strips: `--strip W` lays each strip's frames side by side (one row per strip) to check frame edges, anchor and colour per frame. Timing still needs a clip from the engine.
@@ -60,7 +61,7 @@ Verdict: ship <version> | fix <what> | ask
 ## In-engine captures
 - Capture every target resolution (for example 1920x1080 and 1280x800). Problems show at one size and not the other: wrapping text, markers lost, pixels too small.
 - Capture the real scene with the real HUD, the asset among its neighbours. An asset can pass alone and fail in composite, and the reverse: test both.
-- An effect on a base asset (fire on a roof, smoke from a chimney) is judged where the engine places it: capture the scene with the effect at its real anchor. Composing the two by hand for a sheet hides anchor bugs; if a still composite is needed, have the project's bake or preview script place the strip by the same anchor data the engine reads.
+- An effect on a base asset (fire on a roof, smoke from a chimney) is judged where the engine places it: capture the scene with the effect at its real anchor. Composing the two by hand for a sheet hides anchor bugs. This skill ships no composite tool on purpose: if a still composite is needed, the project supplies it (its bake or preview script places the strip by the same anchor data the engine reads).
 - Anything that moves gets a clip, a GIF or a runnable build. Stills misled in both directions: smoke looked like a grey stick in a still and fine in motion; a torch looked fine in a still and floated in motion.
 - Name the conditions: time of day, lights on or off, zoom.
 
@@ -98,6 +99,8 @@ Exploration ends when it stops paying.
 - The delegating agent reviews the result itself before showing it.
 - Art made on a separate branch or in a parallel session ends with a hand-off note (decisions, files, caveats) and is merged on the owner's word.
 - Before the hand-off, run the project's full test suite with the new art in place: new frames, states or files can switch engine code paths and break tests far from the art.
+- Run the project's own art checkers on the variants as well as on the game folder; when a checker cannot be pointed at the scratch folder, write that in the hand-off note.
+- If wiring that was asked for cannot be done (out of scope, or the owner or a permission refused it), do not half-apply it: show the measured effect without it and name the exact change needed (file, setting, value).
 
 ## Records
 - Each art decision: the sheet, the options, the owner's pick and reason, what it overturns, the recipe. Sync the art rules in the same step.

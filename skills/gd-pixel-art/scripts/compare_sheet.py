@@ -2,7 +2,8 @@
 """Put art variants side by side at whole-number zooms, with a big letter under each, for the owner to pick.
 
   python -I compare_sheet.py OUT.png IMG [IMG ...] [--zoom 1,2,3] [--bg HEX] [--labels A,B,C]
-                             [--min-diff PCT] [--diff] [--keep-rows N] [--json] [--strict]
+                             [--min-diff PCT] [--diff] [--keep-rows N] [--ref IMG[:LABEL]]...
+                             [--append IMG[:LABEL]]... [--json] [--strict]
   python -I compare_sheet.py OUT.png IMG [IMG ...] --cols N [--row-labels R1,R2] [--zoom Z] [...]
   python -I compare_sheet.py OUT.png STRIP [STRIP ...] --strip FRAME_W [--row-labels R1,R2] [--zoom Z] [...]
 
@@ -23,6 +24,15 @@ art pixels wide; each strip becomes one row with its frames as columns, numbered
 --labels), rows A, B, C ... (or --row-labels). One zoom, default 3. A strip whose width is not a
 whole number of frames is an error (exit 2). A contact sheet shows frame edges, colour and anchor
 drift; it does not show timing: judge motion in the engine.
+
+--ref IMG[:LABEL] (repeatable): a reference shown beside the options, for example an approved sibling
+the new asset must match. It is an extra column at the right (every zoom row in the options layout, the
+first row in grid and strip layouts), labelled R1, R2 ... or LABEL. A reference is never diffed, never
+row-checked, never part of a near-twin check and never counted as an option.
+
+--append IMG[:LABEL] (repeatable): one more row under the column labels holding IMG at x1, left-aligned,
+labelled C1, C2 ... or LABEL; for in-engine capture crops, so one sheet carries options, diff and
+captures. Appended images are shown only, never checked.
 
 In every layout images sit on the row's bottom line (feet on one ground line) and are centred in their
 column. Labels are 1-4 characters from A-Z, 0-9 and "-" (lower case is raised): the font is a built-in
@@ -53,6 +63,7 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
                                checked for strips: held frames repeat on purpose)
   bottom-rows-changed problem  with --keep-rows, an image changes the baseline's bottom rows or size
   too-many-options    note     more than 4 options: an owner compares at most 4 well; split the sheet
+                               (the --diff or --keep-rows baseline and --ref images do not count)
   diff-size-mismatch  note     with --diff, an image is not the baseline's size: no diff for it (crop or
                                export both versions at the same size to compare them)
 The sheet is written even when a check fails.
@@ -277,10 +288,12 @@ def bottom_rows_change(base, img, n):
     return y0, changed, ([x0, by0, x1, y1] if changed else None)
 
 
-def build(out, sheet_rows, col_labels, bg):
-    """sheet_rows: (row label, zoom, one image or None per column); col_labels go under the columns."""
+def build(out, sheet_rows, col_labels, bg, appended=()):
+    """sheet_rows: (row label, zoom, one image or None per column); col_labels go under the columns;
+    appended: (label, image) rows under the column labels, at x1."""
     ink = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 127 else (238, 238, 238)
-    label_w = max(text_size(name, ZOOM_SCALE)[0] for name, _, _ in sheet_rows) + GAP
+    label_w = max(text_size(name, ZOOM_SCALE)[0] for name in [r[0] for r in sheet_rows] + [n for n, _ in appended])
+    label_w += GAP
     col_w = [text_size(lab, LETTER_SCALE)[0] for lab in col_labels]
     for _, z, imgs in sheet_rows:
         for j, img in enumerate(imgs):
@@ -289,6 +302,9 @@ def build(out, sheet_rows, col_labels, bg):
     row_h = [max([img[1] * z for img in imgs if img] or [0]) for _, z, imgs in sheet_rows]
     w = MARGIN + label_w + sum(col_w) + GAP * (len(col_labels) - 1) + MARGIN
     h = MARGIN + sum(row_h) + GAP * len(sheet_rows) + 7 * LETTER_SCALE + MARGIN
+    for _, img in appended:
+        w = max(w, MARGIN + label_w + img[0] + MARGIN)
+        h += GAP + max(img[1], text_size("X", ZOOM_SCALE)[1])
     if w > MAX_SIDE or h > MAX_SIDE:
         raise BadInput(f"the sheet would be {w}x{h} px (limit {MAX_SIDE}); use fewer zooms, images or frames")
     cv = Canvas(w, h, bg)
@@ -307,8 +323,27 @@ def build(out, sheet_rows, col_labels, bg):
         lw, _ = text_size(lab, LETTER_SCALE)
         cv.text(x + (cw - lw) // 2, y, lab, LETTER_SCALE, ink)
         x += cw + GAP
+    y += 7 * LETTER_SCALE
+    for name, img in appended:
+        y += GAP
+        cv.text(MARGIN, y, name, ZOOM_SCALE, ink)
+        cv.image(MARGIN + label_w, y, img, 1)
+        y += max(img[1], text_size(name, ZOOM_SCALE)[1])
     write_png(out, w, h, cv.px)
     return w, h
+
+
+def tagged(values, prefix):
+    """IMG[:LABEL] arguments -> [(path, label)]; a colon followed by a path separator is part of the path
+    (C:\\art\\a.png), and so is a one-letter prefix (a drive)."""
+    out = []
+    for k, v in enumerate(values or []):
+        path, label = v, f"{prefix}{k + 1}"
+        head, sep, tail = v.rpartition(":")
+        if sep and head and len(head) > 1 and tail and "/" not in tail and "\\" not in tail:
+            path, label = head, tail
+        out.append((Path(path), parse_labels(label, 1, flag=f"label for {v!r}")[0]))
+    return out
 
 
 def cut_strip(img, fw, path):
@@ -337,6 +372,10 @@ def main():
                     help="the first image (of each row) is the baseline: mark what every other image changed")
     ap.add_argument("--keep-rows", type=int, metavar="N",
                     help="every other image keeps the baseline's foot line and the N-1 rows above it")
+    ap.add_argument("--ref", action="append", metavar="IMG[:LABEL]",
+                    help="a reference shown beside the options, never diffed or checked (repeatable)")
+    ap.add_argument("--append", action="append", metavar="IMG[:LABEL]",
+                    help="a row under the sheet holding IMG at x1, e.g. a capture crop (repeatable)")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="notes fail too")
     a = ap.parse_args()
@@ -363,6 +402,12 @@ def main():
             if not p.is_file():
                 raise BadInput(f"image not found: {p}")
             images.append(read_png(p))
+        refs, appended = tagged(a.ref, "R"), tagged(a.append, "C")
+        for p, _ in refs + appended:
+            if not p.is_file():
+                raise BadInput(f"image not found: {p}")
+        refs = [(p, lab, read_png(p)) for p, lab in refs]
+        appended = [(p, lab, read_png(p)) for p, lab in appended]
         # cells[i][j] = (image, path, frame number or None) or None; row i, column j
         if mode == "options":
             cells = [[(img, p, None) for img, p in zip(images, a.images)]]
@@ -398,9 +443,11 @@ def main():
                                     "message": f"{name(i, j)} and {name(i, k)} differ in {share:.2f}% of their "
                                                f"pixels (under {a.min_diff}%)",
                                     "fix": "drop one, or make the difference big enough to see at x1"})
-        if mode == "options" and len(images) > MAX_OPTIONS:
+        n_options = len(images) - (1 if a.diff or a.keep_rows else 0)
+        if mode == "options" and n_options > MAX_OPTIONS:
             notes.append({"code": "too-many-options",
-                          "message": f"{len(images)} options; an owner compares at most {MAX_OPTIONS} well",
+                          "message": f"{n_options} options besides the baseline and references; an owner compares "
+                                     f"at most {MAX_OPTIONS} well",
                           "fix": "cut to the 2-4 that really differ, or split the sheet"})
         if (a.diff or a.keep_rows) and not any(c for row in cells for c in row[1:]):
             raise BadInput(f"--{'diff' if a.diff else 'keep-rows'} needs a baseline and at least one other image")
@@ -451,18 +498,18 @@ def main():
                             "fix": "a derived state keeps the approved foot line, outline and contact shadow: "
                                    "redraw only above them, or lower --keep-rows if the owner wants the base changed"})
             diff_rows.append(drow)
-        z = max(zooms)
+        z, ref_imgs, no_refs = max(zooms), [r[2] for r in refs], [None] * len(refs)
         if mode == "options":
-            sheet_rows = [(f"x{zz}", zz, [c[0] for c in cells[0]]) for zz in zooms]
+            sheet_rows = [(f"x{zz}", zz, [c[0] for c in cells[0]] + ref_imgs) for zz in zooms]
             if a.diff:
-                sheet_rows.append(("DIFF", z, diff_rows[0]))
+                sheet_rows.append(("DIFF", z, diff_rows[0] + no_refs))
         else:
             sheet_rows = []
             for i, row in enumerate(cells):
-                sheet_rows.append((row_labels[i], z, [c[0] if c else None for c in row]))
+                sheet_rows.append((row_labels[i], z, [c[0] if c else None for c in row] + (no_refs if i else ref_imgs)))
                 if a.diff:
-                    sheet_rows.append(("DIFF", z, diff_rows[i]))
-        w, h = build(a.out, sheet_rows, labels, bg)
+                    sheet_rows.append(("DIFF", z, diff_rows[i] + no_refs))
+        w, h = build(a.out, sheet_rows, labels + [r[1] for r in refs], bg, [(lab, img) for _, lab, img in appended])
     except BadInput as e:
         if a.json:
             print(json.dumps({"tool": "compare_sheet", "error": str(e)}, ensure_ascii=False))
@@ -483,6 +530,8 @@ def main():
                                                                            **({"frame": c[2]} if c[2] else {})}
                                                    for lab, c in zip(labels, row)]}
                            for rl, row in zip(row_labels, cells)]
+        rep["refs"] = [{"label": lab, "path": str(p), "size": list(img[:2])} for p, lab, img in refs]
+        rep["appended"] = [{"label": lab, "path": str(p), "size": list(img[:2])} for p, lab, img in appended]
         rep.update({"diff": diffs if a.diff else None, "keep_rows": kept if a.keep_rows else None,
                     "problems": problems, "notes": notes, "ok": not failed})
         print(json.dumps(rep, ensure_ascii=False, indent=2))
@@ -498,6 +547,9 @@ def main():
                 continue
             for j, c in enumerate(row):
                 print(f"  {name(i, j):{4 if mode == 'options' else 9}} {c[1]} {c[0][0]}x{c[0][1]}")
+        for kind, items in (("ref", refs), ("append", appended)):
+            for p, lab, img in items:
+                print(f"  {lab:4} {p} {img[0]}x{img[1]} ({kind}, not checked)")
 
         def who(d):
             return f"{d['row']}/{d['label']} vs {d['row']}/{d['baseline']}" if "row" in d \

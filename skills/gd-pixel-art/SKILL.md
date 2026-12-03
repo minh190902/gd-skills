@@ -25,6 +25,7 @@ python -I <skill_dir>/scripts/pixel_check.py shots/ --scale 3 --json      # capt
 python -I <skill_dir>/scripts/pixel_check.py effects/fire.png --max-colors 12 --frame-width 24   # per frame
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/sheet.png now.png a.png b.png --zoom 1,2,3
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/diff.png old.png new.png --diff        # what changed, where
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/q1.png now.png a.png b.png --diff \n    --ref sibling.png:sib --append crop_1080.png:1080 --append crop_800.png:800   # one sheet per question
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/states.png hut.png hut_fire.png hut_ash.png \
     barn.png barn_fire.png barn_ash.png --cols 3 --row-labels hut,barn --diff --keep-rows 2   # assets x states
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/motion.png fire.png smoke.png --strip 24 --zoom 4
@@ -32,7 +33,7 @@ python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/motion.png fire.png smoke
 - `pixel_check.py` takes one or more files or folders (one merged report). Problems (exit 1): `non-uniform-grid` (mixed pixel sizes from a non-integer resize, an AI image never put through a pixel fixer, blur or sub-pixel movement in a capture, or a grid that does not match `--scale`), `partial-alpha` (semi-transparent pixels), `too-many-colors` (over the cap), `frame-size` (a strip that is not a whole number of frames). Notes (exit 1 only with `--strict`): `orphans` (single pixels with no same-colour neighbour, per thousand), `too-many-colors` with no cap set (over 256 colours at 1:1 usually means smoothing or an unreduced AI image or render).
 - Configuration: the `pixel_art` object (`scale`, `max_colors`, `tile`, `frame_width`, `frames`, `tolerance`, `max_bad_cells`, `orphan_permille`, `allow_partial_alpha`, `exclude`, and `rules` per path pattern so each family gets its own cap). **Cap scope:** with no `tile` or frame key a cap covers the whole image, so a strip's frames share one cap; `tile` caps each square tile; `frame_width` or `frames` caps each frame of a horizontal strip. The art rules say which scope each family's cap means. The docstring lists every key and how the grid is found.
 - What it cannot see: a blotchy downscale that already sits at 1:1, wrong shading, wrong scale, floating objects, anything in motion. Palette conformance is not checked here: use `shader_audit.py --images` from `gd-shaders`.
-- `compare_sheet.py` writes one PNG. Default: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column. `--cols N`: a grid, one asset per row, N states per row (images given row by row, approved state first). `--strip W`: a motion contact sheet, one strip per row cut into frames W art pixels wide (frame edges, colour and anchor drift; not timing). Labels (`--labels`, `--row-labels`) are 1-4 characters of A-Z, 0-9 and `-` (a bitmap font); captions in the owner's language go in the message, one line per letter. Exit 1 when two options, or two states in a row, differ in under 1 % of their pixels; a note over 4 options. `--diff`: against the first image (of each row) a magenta mask row, and each image's changed share and bounding box, in text and `--json`. `--keep-rows N`: every image keeps the baseline's size, foot line and the N-1 rows above it, or `bottom-rows-changed`.
+- `compare_sheet.py` writes one PNG. Default: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column. `--cols N`: a grid, one asset per row, N states per row (images given row by row, approved state first). `--strip W`: a motion contact sheet, one strip per row cut into frames W art pixels wide (frame edges, colour and anchor drift; not timing). Labels (`--labels`, `--row-labels`) are 1-4 characters of A-Z, 0-9 and `-` (a bitmap font); captions in the owner's language go in the message, one line per letter. `--ref IMG[:LABEL]` adds a reference column (an approved sibling) that is never diffed, checked or counted; `--append IMG[:LABEL]` adds a row at x1 under the sheet (engine capture crops), shown only. Exit 1 when two options, or two states in a row, differ in under 1 % of their pixels; a note over 4 options (the baseline and references do not count). `--diff`: against the first image (of each row) a magenta mask row, and each image's changed share and bounding box, in text and `--json`. `--keep-rows N`: every image keeps the baseline's size, foot line and the N-1 rows above it, or `bottom-rows-changed`.
 
 A starting configuration (every value is a starting point, tune per game; the first matching rule wins):
 ```json
@@ -125,7 +126,7 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 - **Overlays are art too.** UI marks, grids and hatching were the biggest source of screen noise; show them only where needed and keep them out of the lighting pass.
 
 ## 5. Workflow C — self-check before showing anything
-1. Run `pixel_check.py` on the changed art (and on captures with `--scale` set to the zoom). Fix problems; decide every note.
+1. Run `pixel_check.py` on the changed art (and on captures with `--scale` set to the zoom). Fix problems; decide every note. Run the project's own art checkers on the variants too, wherever they sit; if a checker only reads the game's art folder and cannot be pointed at a scratch folder, say so in the report (`pixel_check.py` still covers the generic rules).
 2. For a palette-locked game run `shader_audit.py --images` (from `gd-shaders`) on the source art.
 3. Capture the asset **in the engine, in its real scene, at every target resolution**, and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways.
 4. Look at it alone and in composite, at 1x and at x4-x6, and in greyscale when factions or states must be told apart.
@@ -144,7 +145,7 @@ Reviewers, human or AI, invent defects, judge two versions backwards, and name s
 
 ## 6. Workflow D — show the owner
 1. Build a sheet with `compare_sheet.py`: the current version as the first column when there is one, then 2-4 options that really differ, with `--diff` so the owner sees exactly what each option changed. States of several assets: one grid (`--cols`). Same background for all; the game's ground colour is a good second background.
-2. Add the in-engine captures at every target resolution, and a clip for anything that moves (a `--strip` contact sheet helps review frames; it does not replace the clip). An effect on its base asset is judged in the engine capture, at its real anchor.
+2. Add the in-engine captures at every target resolution (crops can go on the same sheet with `--append`), and a clip for anything that moves (a `--strip` contact sheet helps review frames; it does not replace the clip). An effect on its base asset is judged in the engine capture, at its real anchor. **The skill has no composite tool:** a still of a strip placed on its base asset must come from the project's own bake or preview script, using the anchor data the engine reads.
 3. Under each letter give one plain line, in the owner's language, of what is different ("darker roof, no grass strip"), and the measured numbers if they help, stating how they were measured.
 4. Ask one plain-language question per topic, at most 4 per round, recommendation first with the reason. Never use internal codes (`v3b`, `H/K`, a rule number) without saying what they look like.
 5. Say what is still weak and what is not on the sheet.
@@ -188,6 +189,8 @@ Steps of the AI route and its pixel fixer: [references/routes.md](references/rou
 | Judging motion from stills | A clip or frame strip at real timing |
 | Forgetting an existing pipeline step (pixel fixer, outline pass, palette lock) | Read the bake scripts and the route checklist before each round |
 | Bending approved art to pass a metric | Change the world (add shade, forest, contrast elsewhere) or question the metric |
+| Tuning the runtime light when the glow is baked into the art | Try the light at 1.0, 0.6 and 0.4 first; if the look barely changes, fix the self-lit layer |
+| Half-applying wiring that is out of scope or was refused | Show the measured effect without it and name the exact change needed |
 | Asking with internal codes | Describe what the owner sees; letters on the sheet |
 | Options that barely differ | 2-4 options with one real difference each; `compare_sheet.py` flags near twins |
 | Exploring without a stop rule | Count decisions against detail tweaks each round (review-loop.md) |

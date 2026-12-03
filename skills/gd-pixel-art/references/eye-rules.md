@@ -91,6 +91,7 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 - [ ] Smoke starts at a tongue tip, is continuous, drifts with the wind from the base, and fades by removing pixels (quanta), not by alpha.
 - [ ] Effects sized to their object (a one-tile fire on a 2x2 house looks tiny) and at most about 1.5 tiles tall so they do not cover units.
 - [ ] Two layers: a lit layer (smoke, logs, dust, water: receives light) and a self-lit layer (flame, coals, spark cores); no baked glow pool on the ground once real lights exist.
+- [ ] No baked glow on the self-lit layer that washes out a light-coloured parent (a pale wall that loses its texture). Before tuning the runtime light, render it at a few strengths (for example 1.0, 0.6, 0.4): if the look barely changes, the cause is baked into the art; fix the layer, not the light.
 - [ ] Effect colour cap per frame (12 is a starting point) and a recorded orphan exception for sparks. Say which scope the cap means: per frame (`frame_width` or `frames` in the family's rule) or for the whole strip (no frame key; frames then share one cap, so a strip of varied frames needs a higher number). Mixing the two up either hides over-coloured frames or fails a clean strip.
 - [ ] Frames stay inside their cell: no opaque pixel cut by the frame edge, the same anchor in every frame (`compare_sheet.py --strip W` lays the frames side by side).
 - [ ] Light computed at art resolution (or a whole fraction of it), sampled at pixel centres, then scaled by a whole number; each pass has the right texture filter.

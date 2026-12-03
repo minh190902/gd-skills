@@ -13,9 +13,14 @@ Fixes from the first real use of gd-pixel-art (burn stages derived from an appro
 - `pixel_check.py` takes several files or folders in one run (one merged report; an image named twice is checked once; the config is looked up from the first target).
 - `pixel_check.py` colour-cap scope per frame: `frame_width` or `frames` in `pixel_art` and its rules, or `--frame-width N`; a `frame-size` problem when a strip is not a whole number of frames; a cap with no tile or frame key still covers the whole image.
 - gd-pixel-art workflow: confirm an asset or state is reachable in game before drawing it; a short derived-asset path that inherits the approved parent's locks and lists only what changes; run the project's full test suite once new art is wired in; where review sheets live (a git-ignored scratch folder per round, only cited sheets kept in an approved-sheets folder).
+- `compare_sheet.py --ref IMG[:LABEL]` (repeatable): a reference column, such as an approved sibling, shown beside the options but never diffed, row-checked, near-twin-checked or counted as an option.
+- `compare_sheet.py --append IMG[:LABEL]` (repeatable): a row under the sheet holding an image at x1, such as an engine capture crop, so one sheet carries options, diff and captures for one question.
+- Eye rule and anti-pattern: baked glow on a self-lit layer that washes out a light-coloured parent; test the runtime light at a few strengths (1.0, 0.6, 0.4) before tuning it, and fix the art if the look barely changes.
+- Workflow: run the project's own art checkers on scratch-folder variants too, and say so when they cannot be pointed there; when requested wiring cannot be done, show the measured effect without it and name the exact change instead of half-applying it; SKILL.md and the review loop say plainly that the project, not the skill, supplies any composite of an effect on its base asset (from its engine anchor data).
 - Eye rules: a "Derived states" checklist (reachable, same canvas, anchor and foot line, diff only where meant, same recipe, effects on their own anchored layer) and the colour-cap scope for effect strips; review-loop notes on label limits, state grids, strip sheets and judging an effect on its base asset in the engine.
 
 ### Changed
+- `compare_sheet.py` `too-many-options` no longer counts the `--diff`/`--keep-rows` baseline (current + 4 options is fine).
 - `compare_sheet.py` label errors say the limit (1-4 of A-Z, 0-9, `-`) and that captions go in the message to the owner. The docs say the `--diff` share and box are printed in text mode too.
 
 ## [0.7.1] - 2026-12-03
