@@ -2,32 +2,58 @@
 """Put art variants side by side at whole-number zooms, with a big letter under each, for the owner to pick.
 
   python -I compare_sheet.py OUT.png IMG [IMG ...] [--zoom 1,2,3] [--bg HEX] [--labels A,B,C]
-                             [--min-diff PCT] [--diff] [--json] [--strict]
+                             [--min-diff PCT] [--diff] [--keep-rows N] [--json] [--strict]
+  python -I compare_sheet.py OUT.png IMG [IMG ...] --cols N [--row-labels R1,R2] [--zoom Z] [...]
+  python -I compare_sheet.py OUT.png STRIP [STRIP ...] --strip FRAME_W [--row-labels R1,R2] [--zoom Z] [...]
 
-OUT.png is the sheet to write (its folder must exist). Each IMG is one option, one column: put the
-current version first when there is one, so the owner compares against what ships now. Each zoom is one
-row, nearest-neighbour only (one art pixel becomes z x z screen pixels, never smoothed). Images sit on
-the row's bottom line (feet on one ground line) and are centred in their column. Under each column is
-a big letter: A, B, C ... or the --labels given (letters, digits and "-" only, up to 4 characters
-each). Transparent and semi-transparent pixels are blended over the background colour (--bg, default
-808080, a neutral grey that shows dark outlines and light highlights alike; try the game's ground
-colour too). The left edge of each row shows its zoom ("x2"). PNG reading and writing is stdlib only.
+OUT.png is the sheet to write (its folder must exist; keep review sheets in a git-ignored scratch
+folder). Three layouts:
 
---diff: the first image is the baseline (the old or current version). One more row, labelled DIFF and
-drawn at the largest zoom, shows each other option as a darkened copy with every pixel that differs
-from the baseline in bright magenta (the baseline column shows the darkened baseline). For each option
-the output gives the changed pixels, their share, and the bounding box of the changes in art pixels
-(x0, y0, x1, y1, inclusive); "bbox": null when nothing changed. Use it before reviewing two versions of
-one asset: review what changed, not what both share. Only images of the baseline's size are compared.
+Options (default). Each IMG is one option, one column: put the current version first when there is one,
+so the owner compares against what ships now. Each zoom is one row, nearest-neighbour only (one art
+pixel becomes z x z screen pixels, never smoothed).
+
+Grid (--cols N): assets x states. The images are given row by row, N per row: each row is one asset,
+each column one state (put the approved state first in every row). Drawn at one zoom (--zoom with one
+value, default 3). Columns are labelled A, B, C ... (or --labels, N entries), rows 1, 2, 3 ... (or
+--row-labels). The image count must be a multiple of N.
+
+Strip (--strip FRAME_W): motion review. Each image is a horizontal strip of animation frames FRAME_W
+art pixels wide; each strip becomes one row with its frames as columns, numbered 1, 2, 3 ... (or
+--labels), rows A, B, C ... (or --row-labels). One zoom, default 3. A strip whose width is not a
+whole number of frames is an error (exit 2). A contact sheet shows frame edges, colour and anchor
+drift; it does not show timing: judge motion in the engine.
+
+In every layout images sit on the row's bottom line (feet on one ground line) and are centred in their
+column. Labels are 1-4 characters from A-Z, 0-9 and "-" (lower case is raised): the font is a built-in
+bitmap. Captions in the owner's language belong in the message to the owner, one line per letter.
+Transparent and semi-transparent pixels are blended over the background colour (--bg, default 808080,
+a neutral grey that shows dark outlines and light highlights alike; try the game's ground colour too).
+The left edge of each row shows its zoom ("x2") or row label. PNG reading and writing is stdlib only.
+
+--diff: compare against a baseline: the first image (options) or the first cell of each row (grid,
+strip). A row labelled DIFF, drawn at the largest zoom (after each row in grid and strip layouts),
+shows each other image as a darkened copy with every pixel that differs from the baseline in bright
+magenta (the baseline shows darkened). The output, text and --json alike, gives each image's changed
+pixels, their share, and the bounding box of the changes in art pixels (x0, y0, x1, y1, inclusive;
+"bbox": null when nothing changed). Use it before reviewing two versions of one asset: review what
+changed, not what both share. Only images of the baseline's size are compared.
+
+--keep-rows N: for derived states of an approved asset (damaged, burning, open, lit). Against the same
+baseline as --diff, every other image must be the same size and keep, pixel for pixel, the baseline's
+foot line (its lowest row with an opaque pixel), the N-1 rows above it and every row below it. A state
+that moves the foot line or the outline at the base breaks the anchor and the ground contact.
 
 There is no configuration: the sheet is a one-off for a review message.
 
 Checks (problem = exit 1; note = exit 1 only with --strict):
-  near-identical      problem  two options of the same size differ in fewer than PCT % of their pixels
-                               (--min-diff, default 1.0): the owner cannot see a real choice; drop one
-                               or make the difference real
+  near-identical      problem  two options (or two states in one grid row) of the same size differ in
+                               fewer than PCT % of their pixels (--min-diff, default 1.0): the owner
+                               cannot see a real choice; drop one or make the difference real (not
+                               checked for strips: held frames repeat on purpose)
+  bottom-rows-changed problem  with --keep-rows, an image changes the baseline's bottom rows or size
   too-many-options    note     more than 4 options: an owner compares at most 4 well; split the sheet
-  diff-size-mismatch  note     with --diff, an option is not the baseline's size: no diff for it (crop or
+  diff-size-mismatch  note     with --diff, an image is not the baseline's size: no diff for it (crop or
                                export both versions at the same size to compare them)
 The sheet is written even when a check fails.
 
@@ -143,17 +169,19 @@ def parse_zooms(s):
     return zooms
 
 
-def parse_labels(s, n):
+def parse_labels(s, n, default=lambda k: chr(ord("A") + k), flag="--labels"):
     if s is None:
-        if n > 26:
-            raise BadInput("more than 26 options; pass --labels")
-        return [chr(ord("A") + i) for i in range(n)]
+        labels = [default(k) for k in range(n)]
+        if any(len(lab) > 4 or any(c not in FONT for c in lab) for lab in labels):
+            raise BadInput(f"more than 26 rows or columns; pass {flag}")
+        return labels
     labels = [v.strip().upper() for v in s.split(",")]
     if len(labels) != n:
-        raise BadInput(f"--labels has {len(labels)} entries for {n} images")
+        raise BadInput(f"{flag} has {len(labels)} entries for {n} {'rows' if flag == '--row-labels' else 'columns'}")
     for lab in labels:
         if not lab or len(lab) > 4 or any(c not in FONT for c in lab):
-            raise BadInput(f"label {lab!r}: use 1-4 letters, digits or '-'")
+            raise BadInput(f"label {lab!r}: use 1-4 characters from A-Z, 0-9 and '-' (the sheet's bitmap font); "
+                           f"write longer captions, or captions in another language, in the message to the owner")
     return labels
 
 
@@ -228,23 +256,44 @@ class Canvas:
                             self.px[i:i + len(block)] = block
 
 
-def build(out, images, zooms, bg, labels, diff_row=None):
-    """diff_row: None, or one image (or None for no diff) per column, drawn at the largest zoom."""
+def foot_line(img):
+    """Lowest row holding an opaque pixel (the asset's foot line); the bottom row when none does."""
+    for y in range(img[1] - 1, -1, -1):
+        if any(p[3] for p in img[2][y]):
+            return y
+    return img[1] - 1
+
+
+def bottom_rows_change(base, img, n):
+    """(first row compared, changed pixels, bbox or None) over the baseline's foot line, the n-1 rows above
+    it and every row below it. Same size assumed."""
+    y0 = max(0, foot_line(base) - n + 1)
+    changed, x0, by0, x1, y1 = 0, img[0], img[1], -1, -1
+    for y in range(y0, img[1]):
+        for x, (p, q) in enumerate(zip(base[2][y], img[2][y])):
+            if p != q:
+                changed += 1
+                x0, by0, x1, y1 = min(x0, x), min(by0, y), max(x1, x), max(y1, y)
+    return y0, changed, ([x0, by0, x1, y1] if changed else None)
+
+
+def build(out, sheet_rows, col_labels, bg):
+    """sheet_rows: (row label, zoom, one image or None per column); col_labels go under the columns."""
     ink = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 127 else (238, 238, 238)
-    zmax = max(zooms)
-    rows = [(f"x{z}", z, images) for z in zooms]
-    if diff_row is not None:
-        rows.append(("DIFF", zmax, diff_row))
-    label_w = max(text_size(name, ZOOM_SCALE)[0] for name, _, _ in rows) + GAP
-    col_w = [max(img[0] * zmax, text_size(lab, LETTER_SCALE)[0]) for img, lab in zip(images, labels)]
-    row_h = [max([img[1] * z for img in imgs if img] or [0]) for _, z, imgs in rows]
-    w = MARGIN + label_w + sum(col_w) + GAP * (len(images) - 1) + MARGIN
-    h = MARGIN + sum(row_h) + GAP * len(rows) + 7 * LETTER_SCALE + MARGIN
+    label_w = max(text_size(name, ZOOM_SCALE)[0] for name, _, _ in sheet_rows) + GAP
+    col_w = [text_size(lab, LETTER_SCALE)[0] for lab in col_labels]
+    for _, z, imgs in sheet_rows:
+        for j, img in enumerate(imgs):
+            if img:
+                col_w[j] = max(col_w[j], img[0] * z)
+    row_h = [max([img[1] * z for img in imgs if img] or [0]) for _, z, imgs in sheet_rows]
+    w = MARGIN + label_w + sum(col_w) + GAP * (len(col_labels) - 1) + MARGIN
+    h = MARGIN + sum(row_h) + GAP * len(sheet_rows) + 7 * LETTER_SCALE + MARGIN
     if w > MAX_SIDE or h > MAX_SIDE:
-        raise BadInput(f"the sheet would be {w}x{h} px (limit {MAX_SIDE}); use fewer zooms or fewer options")
+        raise BadInput(f"the sheet would be {w}x{h} px (limit {MAX_SIDE}); use fewer zooms, images or frames")
     cv = Canvas(w, h, bg)
     y = MARGIN
-    for (name, z, imgs), rh in zip(rows, row_h):
+    for (name, z, imgs), rh in zip(sheet_rows, row_h):
         _, th = text_size(name, ZOOM_SCALE)
         cv.text(MARGIN, y + max(0, (rh - th) // 2), name, ZOOM_SCALE, ink)
         x = MARGIN + label_w
@@ -254,7 +303,7 @@ def build(out, images, zooms, bg, labels, diff_row=None):
             x += cw + GAP
         y += rh + GAP
     x = MARGIN + label_w
-    for lab, cw in zip(labels, col_w):
+    for lab, cw in zip(col_labels, col_w):
         lw, _ = text_size(lab, LETTER_SCALE)
         cv.text(x + (cw - lw) // 2, y, lab, LETTER_SCALE, ink)
         x += cw + GAP
@@ -262,68 +311,158 @@ def build(out, images, zooms, bg, labels, diff_row=None):
     return w, h
 
 
+def cut_strip(img, fw, path):
+    if img[0] % fw:
+        raise BadInput(f"{path}: {img[0]} px wide is not a whole number of frames {fw} px wide "
+                       f"({img[0] / fw:.2f} frames)")
+    return [(fw, img[1], [row[x:x + fw] for row in img[2]]) for x in range(0, img[0], fw)]
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("out", type=Path, help="the sheet PNG to write")
-    ap.add_argument("images", type=Path, nargs="+", help="one PNG per option")
-    ap.add_argument("--zoom", default="1,2,3", help="whole-number zooms, one row each (default 1,2,3)")
+    ap.add_argument("images", type=Path, nargs="+", help="one PNG per option (grid: per cell; strip: per row)")
+    ap.add_argument("--zoom", help="whole-number zooms, one row each (default 1,2,3; grid and strip: one zoom, "
+                                   "default 3)")
     ap.add_argument("--bg", default="808080", help="background colour as hex (default 808080)")
-    ap.add_argument("--labels", help="comma-separated labels instead of A, B, C ...")
+    ap.add_argument("--labels", help="comma-separated column labels instead of A, B, C ... (1-4 of A-Z 0-9 -)")
+    ap.add_argument("--cols", type=int, metavar="N", help="grid: images given row by row, N states per asset")
+    ap.add_argument("--strip", type=int, metavar="FRAME_W",
+                    help="each image is a strip of frames FRAME_W art pixels wide: one row per strip")
+    ap.add_argument("--row-labels", help="comma-separated row labels for --cols and --strip")
     ap.add_argument("--min-diff", type=float, default=1.0, metavar="PCT",
                     help="options of the same size must differ in at least this %% of pixels (default 1.0)")
     ap.add_argument("--diff", action="store_true",
-                    help="the first image is the baseline: add a row marking what each option changed")
+                    help="the first image (of each row) is the baseline: mark what every other image changed")
+    ap.add_argument("--keep-rows", type=int, metavar="N",
+                    help="every other image keeps the baseline's foot line and the N-1 rows above it")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="notes fail too")
     a = ap.parse_args()
-    problems, notes, diffs, diff_row = [], [], [], None
+    problems, notes, diffs, kept = [], [], [], []
+    mode = "strip" if a.strip is not None else "grid" if a.cols is not None else "options"
     try:
         if a.out.suffix.lower() != ".png":
             raise BadInput(f"the sheet must be a .png file: {a.out}")
         if not a.out.resolve().parent.is_dir():
             raise BadInput(f"folder for the sheet not found: {a.out.parent}")
-        zooms, bg = parse_zooms(a.zoom), parse_hex(a.bg)
-        labels = parse_labels(a.labels, len(a.images))
+        if a.cols is not None and a.strip is not None:
+            raise BadInput("use --cols or --strip, not both")
+        if a.row_labels is not None and mode == "options":
+            raise BadInput("--row-labels needs --cols or --strip")
+        if a.cols is not None and a.cols < 1 or a.strip is not None and a.strip < 1:
+            raise BadInput("--cols and --strip must be at least 1")
+        if a.keep_rows is not None and a.keep_rows < 1:
+            raise BadInput("--keep-rows must be at least 1")
+        zooms, bg = parse_zooms(a.zoom or ("1,2,3" if mode == "options" else "3")), parse_hex(a.bg)
+        if mode != "options" and len(zooms) > 1:
+            raise BadInput(f"--{mode if mode == 'strip' else 'cols'} draws one zoom: pass one --zoom value")
         images = []
         for p in a.images:
             if not p.is_file():
                 raise BadInput(f"image not found: {p}")
             images.append(read_png(p))
-        for i in range(len(images)):
-            for j in range(i + 1, len(images)):
-                if images[i][:2] == images[j][:2]:
-                    share = 100.0 * diff_share(images[i], images[j])
-                    if share < a.min_diff:
-                        problems.append({
-                            "code": "near-identical",
-                            "message": f"{labels[i]} and {labels[j]} differ in {share:.2f}% of their pixels "
-                                       f"(under {a.min_diff}%)",
-                            "fix": "drop one, or make the difference big enough to see at x1"})
-        if len(images) > MAX_OPTIONS:
+        # cells[i][j] = (image, path, frame number or None) or None; row i, column j
+        if mode == "options":
+            cells = [[(img, p, None) for img, p in zip(images, a.images)]]
+            labels = parse_labels(a.labels, len(images))
+            row_labels = [None]
+        elif mode == "grid":
+            if len(images) % a.cols:
+                raise BadInput(f"{len(images)} images do not fill rows of {a.cols} (--cols): give every asset "
+                               f"all {a.cols} states")
+            cells = [[(images[i + j], a.images[i + j], None) for j in range(a.cols)]
+                     for i in range(0, len(images), a.cols)]
+            labels = parse_labels(a.labels, a.cols)
+            row_labels = parse_labels(a.row_labels, len(cells), lambda k: str(k + 1), "--row-labels")
+        else:
+            strips = [cut_strip(img, a.strip, p) for img, p in zip(images, a.images)]
+            n = max(len(s) for s in strips)
+            cells = [[(f, p, k + 1) for k, f in enumerate(s)] + [None] * (n - len(s)) for s, p in zip(strips, a.images)]
+            labels = parse_labels(a.labels, n, lambda k: str(k + 1))
+            row_labels = parse_labels(a.row_labels, len(cells), lambda k: chr(ord("A") + k), "--row-labels")
+
+        def name(i, j):
+            return labels[j] if row_labels[i] is None else f"{row_labels[i]}/{labels[j]}"
+
+        if mode != "strip":
+            for i, row in enumerate(cells):
+                for j in range(len(row)):
+                    for k in range(j + 1, len(row)):
+                        if row[j][0][:2] == row[k][0][:2]:
+                            share = 100.0 * diff_share(row[j][0], row[k][0])
+                            if share < a.min_diff:
+                                problems.append({
+                                    "code": "near-identical",
+                                    "message": f"{name(i, j)} and {name(i, k)} differ in {share:.2f}% of their "
+                                               f"pixels (under {a.min_diff}%)",
+                                    "fix": "drop one, or make the difference big enough to see at x1"})
+        if mode == "options" and len(images) > MAX_OPTIONS:
             notes.append({"code": "too-many-options",
                           "message": f"{len(images)} options; an owner compares at most {MAX_OPTIONS} well",
                           "fix": "cut to the 2-4 that really differ, or split the sheet"})
-        if a.diff:
-            if len(images) < 2:
-                raise BadInput("--diff needs a baseline and at least one other image")
-            base = images[0]
-            diff_row = [(base[0], base[1], [[darken(p, bg) for p in row] for row in base[2]])]
-            for lab, img in zip(labels[1:], images[1:]):
-                if img[:2] != base[:2]:
-                    diff_row.append(None)
-                    diffs.append({"label": lab, "baseline": labels[0], "changed": None, "changed_pct": None,
-                                  "bbox": None})
-                    notes.append({"code": "diff-size-mismatch",
-                                  "message": f"{lab} is {img[0]}x{img[1]}, the baseline {labels[0]} is "
-                                             f"{base[0]}x{base[1]}: no diff",
-                                  "fix": "export both versions at the same size (same crop) to compare them"})
+        if (a.diff or a.keep_rows) and not any(c for row in cells for c in row[1:]):
+            raise BadInput(f"--{'diff' if a.diff else 'keep-rows'} needs a baseline and at least one other image")
+        diff_rows = []
+        for i, row in enumerate(cells):
+            base = row[0][0]
+            drow = [(base[0], base[1], [[darken(p, bg) for p in r] for r in base[2]])] if a.diff else None
+            for j, c in enumerate(row[1:], 1):
+                if c is None:
+                    if drow is not None:
+                        drow.append(None)
                     continue
-                mask, n, bbox = diff_image(base, img, bg)
-                diff_row.append(mask)
-                diffs.append({"label": lab, "baseline": labels[0], "changed": n,
-                              "changed_pct": round(100.0 * n / (img[0] * img[1]), 2), "bbox": bbox})
-        w, h = build(a.out, images, zooms, bg, labels, diff_row)
+                img, where = c[0], {} if row_labels[i] is None else {"row": row_labels[i]}
+                same_size = img[:2] == base[:2]
+                if a.diff:
+                    if same_size:
+                        mask, n, bbox = diff_image(base, img, bg)
+                        drow.append(mask)
+                        diffs.append({"label": labels[j], **where, "baseline": labels[0], "changed": n,
+                                      "changed_pct": round(100.0 * n / (img[0] * img[1]), 2), "bbox": bbox})
+                    else:
+                        drow.append(None)
+                        diffs.append({"label": labels[j], **where, "baseline": labels[0], "changed": None,
+                                      "changed_pct": None, "bbox": None})
+                        notes.append({"code": "diff-size-mismatch",
+                                      "message": f"{name(i, j)} is {img[0]}x{img[1]}, the baseline {name(i, 0)} is "
+                                                 f"{base[0]}x{base[1]}: no diff",
+                                      "fix": "export both versions at the same size (same crop) to compare them"})
+                if a.keep_rows:
+                    entry = {"label": labels[j], **where, "baseline": labels[0], "from_y": None, "changed": None,
+                             "bbox": None}
+                    kept.append(entry)
+                    if not same_size:
+                        problems.append({
+                            "code": "bottom-rows-changed",
+                            "message": f"{name(i, j)} is {img[0]}x{img[1]}, the baseline {name(i, 0)} is "
+                                       f"{base[0]}x{base[1]}: a derived state that changes size moves its anchor",
+                            "fix": "keep the approved asset's canvas size, anchor and foot line; draw the change "
+                                   "inside it"})
+                        continue
+                    y0, n, bbox = bottom_rows_change(base, img, a.keep_rows)
+                    entry.update({"from_y": y0, "changed": n, "bbox": bbox})
+                    if n:
+                        problems.append({
+                            "code": "bottom-rows-changed",
+                            "message": f"{name(i, j)} changes {n} px of the bottom rows of {name(i, 0)} (rows "
+                                       f"{y0}-{base[1] - 1}, box x {bbox[0]}-{bbox[2]}, y {bbox[1]}-{bbox[3]})",
+                            "fix": "a derived state keeps the approved foot line, outline and contact shadow: "
+                                   "redraw only above them, or lower --keep-rows if the owner wants the base changed"})
+            diff_rows.append(drow)
+        z = max(zooms)
+        if mode == "options":
+            sheet_rows = [(f"x{zz}", zz, [c[0] for c in cells[0]]) for zz in zooms]
+            if a.diff:
+                sheet_rows.append(("DIFF", z, diff_rows[0]))
+        else:
+            sheet_rows = []
+            for i, row in enumerate(cells):
+                sheet_rows.append((row_labels[i], z, [c[0] if c else None for c in row]))
+                if a.diff:
+                    sheet_rows.append(("DIFF", z, diff_rows[i]))
+        w, h = build(a.out, sheet_rows, labels, bg)
     except BadInput as e:
         if a.json:
             print(json.dumps({"tool": "compare_sheet", "error": str(e)}, ensure_ascii=False))
@@ -333,23 +472,45 @@ def main():
 
     failed = bool(problems) or (a.strict and bool(notes))
     if a.json:
-        print(json.dumps({"tool": "compare_sheet", "out": str(a.out), "size": [w, h], "zooms": zooms,
-                          "columns": [{"label": lab, "path": str(p), "size": list(img[:2])}
-                                      for lab, p, img in zip(labels, a.images, images)],
-                          "diff": diffs if a.diff else None,
-                          "problems": problems, "notes": notes, "ok": not failed},
-                         ensure_ascii=False, indent=2))
+        rep = {"tool": "compare_sheet", "out": str(a.out), "mode": mode, "size": [w, h], "zooms": zooms}
+        if mode == "options":
+            rep["columns"] = [{"label": lab, "path": str(c[1]), "size": list(c[0][:2])}
+                              for lab, c in zip(labels, cells[0])]
+        else:
+            rep["columns"] = [{"label": lab} for lab in labels]
+            rep["rows"] = [{"label": rl, "cells": [None if c is None else {"label": lab, "path": str(c[1]),
+                                                                           "size": list(c[0][:2]),
+                                                                           **({"frame": c[2]} if c[2] else {})}
+                                                   for lab, c in zip(labels, row)]}
+                           for rl, row in zip(row_labels, cells)]
+        rep.update({"diff": diffs if a.diff else None, "keep_rows": kept if a.keep_rows else None,
+                    "problems": problems, "notes": notes, "ok": not failed})
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
     else:
-        print(f"compare_sheet · {a.out} {w}x{h} · zooms " + ",".join(f"x{z}" for z in zooms)
+        extra = {"options": "", "grid": f" · grid {len(cells)}x{len(labels)}",
+                 "strip": f" · {len(cells)} strips, frames {a.strip} px"}[mode]
+        print(f"compare_sheet · {a.out} {w}x{h} · zooms " + ",".join(f"x{z}" for z in zooms) + extra
               + (" · diff row" if a.diff else ""))
-        for lab, p, img in zip(labels, a.images, images):
-            print(f"  {lab:4} {p} {img[0]}x{img[1]}")
+        for i, row in enumerate(cells):
+            if mode == "strip":
+                n = sum(1 for c in row if c)
+                print(f"  {row_labels[i]:4} {row[0][1]} {n} frames of {row[0][0][0]}x{row[0][0][1]}")
+                continue
+            for j, c in enumerate(row):
+                print(f"  {name(i, j):{4 if mode == 'options' else 9}} {c[1]} {c[0][0]}x{c[0][1]}")
+
+        def who(d):
+            return f"{d['row']}/{d['label']} vs {d['row']}/{d['baseline']}" if "row" in d \
+                else f"{d['label']} vs {d['baseline']}"
         for d in diffs:
             if d["changed"] is None:
                 continue
             box = (f"box x {d['bbox'][0]}-{d['bbox'][2]}, y {d['bbox'][1]}-{d['bbox'][3]}" if d["bbox"]
                    else "no change")
-            print(f"  diff {d['label']} vs {d['baseline']}: {d['changed_pct']}% changed ({d['changed']} px) · {box}")
+            print(f"  diff {who(d)}: {d['changed_pct']}% changed ({d['changed']} px) · {box}")
+        for d in kept:
+            if d["changed"] == 0:
+                print(f"  keep {who(d)}: rows {d['from_y']} and below unchanged")
         for kind, items in (("PROBLEM", problems), ("note", notes)):
             for it in items:
                 print(f"{kind:7} [{it['code']}] {it['message']}\n        fix: {it['fix']}")

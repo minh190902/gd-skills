@@ -20,17 +20,19 @@ Two rules sit above everything else:
 ## Tools
 `<skill_dir>` is the directory containing this skill.
 ```bash
-python -I <skill_dir>/scripts/pixel_check.py art/units/                  # grid, alpha, colours, orphans
+python -I <skill_dir>/scripts/pixel_check.py art/units/ art/props/hut.png   # grid, alpha, colours, orphans
 python -I <skill_dir>/scripts/pixel_check.py shots/ --scale 3 --json      # captures: expect pixels of 3x3
-python -I <skill_dir>/scripts/pixel_check.py tiles.png --max-colors 12 --strict
-python -I <skill_dir>/scripts/compare_sheet.py review/sheet.png now.png a.png b.png --zoom 1,2,3
-python -I <skill_dir>/scripts/compare_sheet.py review/sheet.png now.png a.png --labels now,a --bg 3a5a2a
-python -I <skill_dir>/scripts/compare_sheet.py review/diff.png old.png new.png --diff --json   # what changed, where
+python -I <skill_dir>/scripts/pixel_check.py effects/fire.png --max-colors 12 --frame-width 24   # per frame
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/sheet.png now.png a.png b.png --zoom 1,2,3
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/diff.png old.png new.png --diff        # what changed, where
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/states.png hut.png hut_fire.png hut_ash.png \
+    barn.png barn_fire.png barn_ash.png --cols 3 --row-labels hut,barn --diff --keep-rows 2   # assets x states
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/motion.png fire.png smoke.png --strip 24 --zoom 4
 ```
-- `pixel_check.py` problems (exit 1): `non-uniform-grid` (mixed pixel sizes from a non-integer resize, an AI image never put through a pixel fixer, blur or sub-pixel movement in a capture, or a grid that does not match `--scale`), `partial-alpha` (semi-transparent pixels), `too-many-colors` (over the cap, per image or per tile). Notes (exit 1 only with `--strict`): `orphans` (single pixels with no same-colour neighbour, per thousand), `too-many-colors` with no cap set (over 256 colours at 1:1 usually means smoothing or an unreduced AI image or render).
-- Configuration: the `pixel_art` object (`scale`, `max_colors`, `tile`, `tolerance`, `max_bad_cells`, `orphan_permille`, `allow_partial_alpha`, `exclude`, and `rules` per path pattern so each family gets its own cap). The script's docstring lists them and how the grid is found.
+- `pixel_check.py` takes one or more files or folders (one merged report). Problems (exit 1): `non-uniform-grid` (mixed pixel sizes from a non-integer resize, an AI image never put through a pixel fixer, blur or sub-pixel movement in a capture, or a grid that does not match `--scale`), `partial-alpha` (semi-transparent pixels), `too-many-colors` (over the cap), `frame-size` (a strip that is not a whole number of frames). Notes (exit 1 only with `--strict`): `orphans` (single pixels with no same-colour neighbour, per thousand), `too-many-colors` with no cap set (over 256 colours at 1:1 usually means smoothing or an unreduced AI image or render).
+- Configuration: the `pixel_art` object (`scale`, `max_colors`, `tile`, `frame_width`, `frames`, `tolerance`, `max_bad_cells`, `orphan_permille`, `allow_partial_alpha`, `exclude`, and `rules` per path pattern so each family gets its own cap). **Cap scope:** with no `tile` or frame key a cap covers the whole image, so a strip's frames share one cap; `tile` caps each square tile; `frame_width` or `frames` caps each frame of a horizontal strip. The art rules say which scope each family's cap means. The docstring lists every key and how the grid is found.
 - What it cannot see: a blotchy downscale that already sits at 1:1, wrong shading, wrong scale, floating objects, anything in motion. Palette conformance is not checked here: use `shader_audit.py --images` from `gd-shaders`.
-- `compare_sheet.py` writes one PNG: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column, the zoom at the left of each row. It fails (exit 1) when two options of the same size differ in under 1 % of their pixels, and notes more than 4 options. With `--diff` the first image is the baseline: an extra row marks every changed pixel in magenta on a darkened copy, and the output gives each option's changed-pixel share and the bounding box of the changes (`diff-size-mismatch` note when sizes differ).
+- `compare_sheet.py` writes one PNG. Default: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column. `--cols N`: a grid, one asset per row, N states per row (images given row by row, approved state first). `--strip W`: a motion contact sheet, one strip per row cut into frames W art pixels wide (frame edges, colour and anchor drift; not timing). Labels (`--labels`, `--row-labels`) are 1-4 characters of A-Z, 0-9 and `-` (a bitmap font); captions in the owner's language go in the message, one line per letter. Exit 1 when two options, or two states in a row, differ in under 1 % of their pixels; a note over 4 options. `--diff`: against the first image (of each row) a magenta mask row, and each image's changed share and bounding box, in text and `--json`. `--keep-rows N`: every image keeps the baseline's size, foot line and the N-1 rows above it, or `bottom-rows-changed`.
 
 A starting configuration (every value is a starting point, tune per game; the first matching rule wins):
 ```json
@@ -74,10 +76,15 @@ Every route is open; choose per family **by a small experiment on one real asset
 Before excluding a route ("AI cannot do pixel art", "3D looks plastic"), try it once on one asset. Before shipping a route, confirm its licence. Details, steps per route and failure modes: [references/routes.md](references/routes.md).
 
 ## 2. Workflow A — plan (lock before drawing)
+**First, is it reachable in game?** Before drawing an asset or a state, find where the game shows it (the code path or data that selects it, the scene it appears in). If nothing shows it, raise that with the owner first: art was drawn for a state the game never reached.
+
+**Derived asset** (a new state or variant of an approved asset: damaged, burning, open, lit, a recolor that must be drawn): skip the locks below. It inherits the parent's ruler, grid, palette, light, cap and scope, outline, contact rule and recipe. Write down only what changes (which rows, which parts, which frames and effects), what must stay pixel for pixel (canvas size, anchor, foot line, outline at the base: check with `compare_sheet.py --keep-rows`), and whether any lock does not fit (then ask).
+
+For a new asset or family, lock:
 1. **Scale ruler and camera.** Pick one person height in art pixels and one camera angle; measure every object against them before drawing. Doors at least 0.7 of a person; tall buildings compressed linearly (about 0.5 of true height is a starting point), never by a square-root curve (stacked parts stop adding up); big objects may span several tiles; projectiles sized to people. Wrong scale was one of the most repeated rejections.
 2. **Grid and zoom.** Art pixel size, and the whole-number zoom for each target resolution. One art pixel is at least 2 screen pixels. Fix every target resolution now; every review shows all of them.
 3. **Palette and light.** Shared palette (192 colours or fewer is a starting point), shade steps per material (4: light, face, dark, recess; one more for metal), one light direction (top-left is common), shadow the opposite way.
-4. **Colour caps per family** as `pixel_art.rules` in `gd.config.json` (the defaults below are a starting point, tune per game).
+4. **Colour caps per family and their scope** (whole image, per tile, per frame of a strip) as `pixel_art.rules` in `gd.config.json` (the defaults below are a starting point, tune per game).
 5. **Outline rule per family**, chosen by the owner from a sheet: for example half-ink for units and props, colour outline (the darkest step of the neighbouring ramp) for trees and rocks, a 2-px ink outline for portraits.
 6. **Ground contact rule** (section 4) and how shadows are made: baked into the ground, or cast by the engine, never both for one object.
 7. **The reference asset per family**: the approved asset new ones must match.
@@ -89,7 +96,7 @@ Before excluding a route ("AI cannot do pixel art", "3D looks plastic"), try it 
 | Mounted unit | 30 | mount coat is not a faction cue |
 | Ground tile | 12 per tile | record named exceptions (junctions, banks) |
 | Portrait | 8-14 for the face | front-facing reads better than 3/4 at 64 px |
-| Effect frame | 12 per frame | orphan exception recorded for sparks |
+| Effect frame | 12 per frame | `frame_width` or `frames` in its rule; orphan exception for sparks |
 | Orphan ceiling | measured value + 1 | a guard against regressions, not a certificate |
 
 ## 3. Workflow B — make
@@ -113,7 +120,7 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 - **Same voice.** A new asset matches its approved siblings' shading steps, outline, brightness band and detail level. Too much detail is a common rejection: give "just enough to tell apart".
 - **No regular repetition.** Bushes in clusters, not rows; fields as curved plots, not one square per tile.
 - **Parts read as what they are.** Check faces and small props at x4-x6: a beard that became a rectangle, a sweat drop that reads as a pimple, a half-face shadow that reads as a scar, a torch that floats instead of sitting in a fist.
-- **State changes keep identity.** A hit flash is white inside the outline and keeps the ink outline.
+- **State changes keep identity.** A hit flash is white inside the outline and keeps the ink outline; a damaged or burning state keeps the parent's size, anchor and foot line.
 - **The board obeys its own rules.** A path must not lead to a "hidden" spot; scenery must not imply cover that the rules do not give.
 - **Overlays are art too.** UI marks, grids and hatching were the biggest source of screen noise; show them only where needed and keep them out of the lighting pass.
 
@@ -122,24 +129,27 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 2. For a palette-locked game run `shader_audit.py --images` (from `gd-shaders`) on the source art.
 3. Capture the asset **in the engine, in its real scene, at every target resolution**, and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways.
 4. Look at it alone and in composite, at 1x and at x4-x6, and in greyscale when factions or states must be told apart.
-5. Walk the eye checklist of its family in `references/eye-rules.md`.
-6. Write down what is still weak. Never call art "good" or "done": say "passes the checker" and ask.
+5. Walk the eye checklist of its family in `references/eye-rules.md` (derived states: also its "Derived states" list).
+6. Once new art is wired into the game (new files the engine loads, new states or frames), run the project's **full** test suite, not only the art checks: new art switches code paths and can break tests elsewhere.
+7. Write down what is still weak. Never call art "good" or "done": say "passes the checker" and ask.
 
 ### Reviewing images (yours or someone else's)
 Reviewers, human or AI, invent defects, judge two versions backwards, and name symptoms instead of causes. Every review follows these steps (details and the findings format: [references/review-loop.md](references/review-loop.md#reviewing-images)):
 1. **Baseline first.** An image the owner marked approved or current is the baseline: differences from it are questions to the owner, not defects.
-2. **Two versions of one asset: diff before judging.** Run `compare_sheet.py old.png new.png --diff` and review only what changed. A feature both versions share cannot be the reason to prefer one; never praise in one version what you fault in the other.
+2. **Two versions of one asset: diff before judging.** Run `compare_sheet.py sheet.png old.png new.png --diff` and review only what changed (share and box are printed). A feature both versions share cannot be the reason to prefer one; never praise in one version what you fault in the other.
 3. **Causes before symptoms.** Run `pixel_check.py` on every image under review (`--scale` for captures) and report grid, alpha and colour-count problems first; "speckle" or "orphans" on an image with a broken grid is the grid problem.
 4. **Point to it or drop it.** Every claimed defect gives its location (x,y or a named region) and is checked on a zoomed crop (x4-x6) before it is reported.
 5. **Blocking or watch.** Anything that reads as a different object (a scar, a blemish, a hole, a floating object, a wrong size against a person), a broken grid or a family-voice break is blocking, never a watch item.
 6. **"No blocking issue" is a valid, expected answer.** Approved art should pass; a review that always finds something is miscalibrated.
 
 ## 6. Workflow D — show the owner
-1. Build a sheet with `compare_sheet.py`: the current version as the first column when there is one, then 2-4 options that really differ, with `--diff` so the owner sees exactly what each option changed. Same background for all; the game's ground colour is a good second background.
-2. Add the in-engine captures at every target resolution, and a clip for anything that moves.
-3. Under each option give one plain line of what is different ("darker roof, no grass strip"), and the measured numbers if they help, stating how they were measured.
+1. Build a sheet with `compare_sheet.py`: the current version as the first column when there is one, then 2-4 options that really differ, with `--diff` so the owner sees exactly what each option changed. States of several assets: one grid (`--cols`). Same background for all; the game's ground colour is a good second background.
+2. Add the in-engine captures at every target resolution, and a clip for anything that moves (a `--strip` contact sheet helps review frames; it does not replace the clip). An effect on its base asset is judged in the engine capture, at its real anchor.
+3. Under each letter give one plain line, in the owner's language, of what is different ("darker roof, no grass strip"), and the measured numbers if they help, stating how they were measured.
 4. Ask one plain-language question per topic, at most 4 per round, recommendation first with the reason. Never use internal codes (`v3b`, `H/K`, a rule number) without saying what they look like.
 5. Say what is still weak and what is not on the sheet.
+6. **Where sheets live:** a git-ignored scratch folder per round (for example `.tmp-<round>/`, or the folder the art rules name), never committed. Only the sheet a decision cites is copied into the project's approved-sheets folder, if it keeps one, when the decision is recorded.
+
 The message template: [templates/art-review-request.md](templates/art-review-request.md). Sheet rules, the stop rule and how to read the owner's answers: [references/review-loop.md](references/review-loop.md).
 
 What owners' words usually point to (check before changing anything):
@@ -183,6 +193,8 @@ Steps of the AI route and its pixel fixer: [references/routes.md](references/rou
 | Exploring without a stop rule | Count decisions against detail tweaks each round (review-loop.md) |
 | Excluding a route by assumption | One-asset experiment on a sheet |
 | Using art whose licence was not checked | Licence chain first; temporary marking otherwise |
+| Drawing a state or asset the game never shows | Find the code path that shows it first; none found, ask the owner |
+| A derived state that moves the parent's foot line, outline or size | Inherit the parent's locks; `--keep-rows` against the approved state |
 | Silently tuning the checker until art passes | Keep the failure visible; change a threshold only with a recorded reason |
 | Hallucinated defect (a pixel, tear or mark that is not there) | Give x,y, check it on an x4-x6 crop; no location, no finding |
 | Critiquing shared features (faulting what both versions have) | `--diff` first; judge only the changed region |

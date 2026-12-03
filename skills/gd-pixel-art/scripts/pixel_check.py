@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """Check pixel-art PNGs: one pixel grid, no semi-transparent pixels, a colour cap, few orphan pixels.
 
-  python -I pixel_check.py TARGET [--json] [--strict] [--config PATH] [--max-colors N] [--scale N|auto]
+  python -I pixel_check.py TARGET [TARGET ...] [--json] [--strict] [--config PATH] [--max-colors N]
+                           [--scale N|auto] [--frame-width N]
 
-TARGET is a PNG file or a folder (searched recursively for *.png; folders starting with "." are
-skipped). Images can be source art drawn at 1:1, art enlarged by a whole number (x2, x3), or
-captures of the running game. The script finds the size of one art pixel in the image (the scale)
-and checks the art at that size. PNG decoding is stdlib only: any colour type, 1-16 bit, not
-interlaced.
+Each TARGET is a PNG file or a folder (searched recursively for *.png; folders starting with "." are
+skipped); several targets give one merged report (an image named twice is checked once). Images can
+be source art drawn at 1:1, art enlarged by a whole number (x2, x3), or captures of the running game.
+The script finds the size of one art pixel in the image (the scale) and checks the art at that size.
+PNG decoding is stdlib only: any colour type, 1-16 bit, not interlaced.
 
 Configuration: the "pixel_art" object of docs/design/gd.config.json. The script looks for
 docs/design/gd.config.json, then gd.config.json, in the target's folder and each folder above it
-(or pass --config). Every key is optional:
+(or pass --config); with several targets the config is looked up from the first one and applies to
+all of them. Every key is optional:
   scale            "auto" (default) or a whole number: the expected size of one art pixel in the image
   max_colors       colour cap for a whole image (default none)
   tile             with max_colors: apply the cap to each tile of this many art pixels instead
                    (a tile sheet whose cells each have a cap)
+  frame_width      with max_colors: the image is a horizontal strip of animation frames this many art
+                   pixels wide (each frame is the full height); the cap applies to each frame
+  frames           the same, given as the number of frames in the strip (frame width = art width / frames)
+                   Colour-cap scope: no tile or frame key = the whole image (a whole strip shares one
+                   cap); "tile" = each square tile; "frame_width" or "frames" = each frame. Set one of them.
   tolerance        0-255: two pixels whose channels all differ by at most this much count as the same
                    colour when looking for the grid (default 16; colours and orphans are always exact)
   max_bad_cells    percent of grid cells allowed to hold more than one colour (default 2.0; a capture
@@ -31,7 +38,8 @@ docs/design/gd.config.json, then gd.config.json, in the target's folder and each
                    or to TARGET when there is no config) overrides the keys it sets for that image.
                    Example: {"match": "*units/*", "max_colors": 26}, {"match": "*tiles*", "max_colors": 12,
                    "tile": 32}, {"match": "*captures/*", "scale": 3}
-Command-line --max-colors and --scale override the config for every image.
+Command-line --max-colors, --scale and --frame-width override the config for every image
+(--frame-width replaces any tile or frames scope).
 
 Checks (problem = exit 1; note = exit 1 only with --strict):
   non-uniform-grid  problem  the image is not made of whole, equal pixels:
@@ -43,8 +51,11 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
                                rotated sprites, text drawn into the art); or
                              - an expected scale was set and the edges do not line up with it.
   partial-alpha     problem  pixels that are neither fully transparent nor fully opaque
-  too-many-colors   problem  more distinct colours than the cap (per image, or per tile with "tile");
+  too-many-colors   problem  more distinct colours than the cap (per image, per tile with "tile", per frame
+                             with "frame_width" or "frames");
                     note     no cap set, art at 1:1 and more than 256 colours
+  frame-size        problem  a strip's art width is not a whole number of frames (frame_width or frames
+                             does not fit): frames would drift against their anchor
   orphans           note     orphan pixels (no 8-neighbour of the same colour, not on the outline
                              next to transparency) per 1000 opaque pixels above orphan_permille
 
@@ -78,6 +89,7 @@ import cmath
 import fnmatch
 import json
 import math
+import os
 import struct
 import sys
 import zlib
@@ -87,6 +99,8 @@ DEFAULTS = {
     "scale": "auto",
     "max_colors": None,
     "tile": None,
+    "frame_width": None,
+    "frames": None,
     "tolerance": 16,
     "max_bad_cells": 2.0,
     "orphan_permille": 100,
@@ -94,7 +108,8 @@ DEFAULTS = {
     "exclude": [],
     "rules": [],
 }
-RULE_KEYS = {"scale", "max_colors", "tile", "tolerance", "max_bad_cells", "orphan_permille", "allow_partial_alpha"}
+RULE_KEYS = {"scale", "max_colors", "tile", "frame_width", "frames", "tolerance", "max_bad_cells", "orphan_permille",
+             "allow_partial_alpha"}
 ALIGN_MIN = 0.90          # share of edges on one residue for a whole-number scale
 PERIOD_MIN = 0.62         # edge weight following one spacing (art drawn at 1:1 stays under 0.56)
 MIN_EDGE_LINES = 60       # columns/rows with edges needed before judging a spacing
@@ -260,6 +275,8 @@ def check_keys(section, known, p, where):
             "scale": isinstance(v, int) and not isinstance(v, bool) and v >= 1 or v == "auto",
             "max_colors": v is None or isinstance(v, int) and not isinstance(v, bool) and v >= 1,
             "tile": v is None or isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+            "frame_width": v is None or isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+            "frames": v is None or isinstance(v, int) and not isinstance(v, bool) and v >= 1,
             "tolerance": isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255,
             "max_bad_cells": isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100,
             "orphan_permille": isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0,
@@ -278,6 +295,8 @@ def settings_for(cfg, rel, cli):
             s.update({k: v for k, v in rule.items() if k != "match"})
             break
     s.update({k: v for k, v in cli.items() if v is not None})
+    if cli.get("frame_width") is not None:
+        s["tile"] = s["frames"] = None
     return s
 
 
@@ -530,8 +549,34 @@ def check_image(path, shown, s):
     cols = colors_of(art)
     res["colors"] = len(cols)
     cap, tile = s["max_colors"], s["tile"]
-    if cap and tile:
-        aw, ah = res["art_size"]
+    fw, nf = s["frame_width"], s["frames"]
+    if sum(v is not None for v in (tile, fw, nf)) > 1:
+        raise BadInput(f"{shown}: tile, frame_width and frames each set a colour-cap scope; set only one")
+    aw, ah = res["art_size"]
+    if nf is not None and aw % nf:
+        add("problem", "frame-size", f"art width {aw} is not a whole number of {nf} frames",
+            "check the frame count, or export the strip with every frame the same width")
+    elif nf is not None:
+        fw = aw // nf
+    elif fw is not None and aw % fw:
+        add("problem", "frame-size",
+            f"art width {aw} is not a whole number of frames {fw} px wide ({aw / fw:.2f} frames)",
+            "check the frame width, or export the strip with every frame the same width")
+    frame_bad = (nf is not None or fw is not None) and (not fw or aw % fw != 0)
+    if fw and not frame_bad:
+        counts = [len(colors_of(art, fx, 0, fx + fw, ah)) for fx in range(0, aw, fw)]
+        over = [(n, i) for i, n in enumerate(counts) if cap and n > cap]
+        res.update({"frames": len(counts), "frames_over_cap": len(over), "max_frame_colors": max(counts)})
+    if frame_bad:
+        pass                                                     # frame-size already reported; no cap to apply
+    elif cap and fw:
+        if over:
+            worst = max(over)
+            add("problem", "too-many-colors",
+                f"{len(over)} of {len(counts)} frames have more than {cap} colours (worst: frame {worst[1] + 1} "
+                f"with {worst[0]}; the whole strip has {len(cols)})",
+                "merge near shades into the effect's ramp rather than raising the cap")
+    elif cap and tile:
         over = []
         for ty in range(0, ah, tile):
             for tx in range(0, aw, tile):
@@ -592,24 +637,31 @@ def rel_path(p: Path, base: Path):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("target", type=Path, help="a PNG file or a folder of PNGs")
+    ap.add_argument("target", type=Path, nargs="+", help="PNG files or folders of PNGs")
     ap.add_argument("--config", type=Path)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="notes fail too")
     ap.add_argument("--max-colors", type=int, metavar="N", help="colour cap for every image")
     ap.add_argument("--scale", metavar="N|auto", help="expected size of one art pixel in the image")
+    ap.add_argument("--frame-width", type=int, metavar="N",
+                    help="images are strips of frames N art pixels wide: the colour cap applies per frame")
     a = ap.parse_args()
     try:
-        target = a.target.resolve()
-        if not target.exists():
-            raise BadInput(f"target not found: {a.target}")
-        if target.is_file() and target.suffix.lower() != ".png":
-            raise BadInput(f"target is not a PNG file or a folder: {a.target}")
-        cfg, cfg_path, root = find_config(target, a.config)
-        base = root or (target if target.is_dir() else target.parent)
-        cli = {"max_colors": a.max_colors}
+        targets = []
+        for t in a.target:
+            target = t.resolve()
+            if not target.exists():
+                raise BadInput(f"target not found: {t}")
+            if target.is_file() and target.suffix.lower() != ".png":
+                raise BadInput(f"target is not a PNG file or a folder: {t}")
+            targets.append((t, target))
+        first = targets[0][1]
+        cfg, cfg_path, root = find_config(first, a.config)
+        cli = {"max_colors": a.max_colors, "frame_width": a.frame_width}
         if a.max_colors is not None and a.max_colors < 1:
             raise BadInput("--max-colors must be at least 1")
+        if a.frame_width is not None and a.frame_width < 1:
+            raise BadInput("--frame-width must be at least 1")
         if a.scale is not None:
             if a.scale == "auto":
                 cli["scale"] = "auto"
@@ -617,11 +669,24 @@ def main():
                 cli["scale"] = int(a.scale)
             else:
                 raise BadInput("--scale must be a whole number or 'auto'")
-        files = collect(target, base, cfg["exclude"])
-        if not files:
-            raise BadInput(f"no PNG files under {a.target}")
+        if root:
+            base = root
+        elif len(targets) == 1:
+            base = first if first.is_dir() else first.parent
+        else:
+            try:
+                base = Path(os.path.commonpath([str(t if t.is_dir() else t.parent) for _, t in targets]))
+            except ValueError:                                     # different drives: no common folder
+                base = first if first.is_dir() else first.parent
+        files = {}
+        for t, target in targets:
+            found = collect(target, base, cfg["exclude"])
+            if not found:
+                raise BadInput(f"no PNG files under {t}")
+            for f in found:
+                files.setdefault(f.resolve(), f)
         results = []
-        for f in files:
+        for f in files.values():
             rel = rel_path(f, base)
             results.append(check_image(f, rel, settings_for(cfg, rel, cli)))
     except BadInput as e:
@@ -643,7 +708,8 @@ def main():
         for r in results:
             g = r["grid"]
             scale = f"x{g.get('expected', g['scale'])}" if g["scale"] > 1 or g.get("expected") else "1:1"
-            head = (f"{r['path']} {r['size'][0]}x{r['size'][1]} · pixels {scale} · {r['colors']} colours · "
+            per_frame = f" ({r['frames']} frames, at most {r['max_frame_colors']} each)" if "frames" in r else ""
+            head = (f"{r['path']} {r['size'][0]}x{r['size'][1]} · pixels {scale} · {r['colors']} colours{per_frame} · "
                     f"orphans {r['orphan_permille']}‰")
             items = [("PROBLEM", i) for i in r["problems"]] + [("note", i) for i in r["notes"]]
             if not items:

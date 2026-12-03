@@ -18,7 +18,7 @@ Use this whenever images are judged: your own before showing them, someone else'
 
 **Procedure**
 1. **Sort the inputs.** For each asset, find the baseline: the version the owner marked approved or current. If none is marked, ask, or treat the review as having no baseline. Group versions of the same asset together.
-2. **Diff every version pair.** `compare_sheet.py sheet.png baseline.png other.png --diff --json`. Read the changed share and the box first. Review only inside the changed region; everything outside it is shared and cannot decide between the versions. 0 % changed means the versions are the same image: say so.
+2. **Diff every version pair.** `compare_sheet.py sheet.png baseline.png other.png --diff` (text or `--json`; both print the changed share and box). Read the changed share and the box first. Several assets with the same set of states: one grid, `--cols N --diff`, approved state first in each row. Review only inside the changed region; everything outside it is shared and cannot decide between the versions. 0 % changed means the versions are the same image: say so.
 3. **Run the checker on every image.** `pixel_check.py` (with `--scale N` for captures at zoom N). Report causes before symptoms:
 
    | What you see | Likely cause | Check |
@@ -52,11 +52,15 @@ Verdict: ship <version> | fix <what> | ask
 - Same background for all columns; repeat the sheet on the game's ground colour if contact or outlines matter.
 - Do not mix many variables in one round: one built version plus a sheet of variations of one thing.
 - Under each letter, one plain line of what differs, plus measured numbers if they help (colour count, orphans per thousand, dark-pixel share), with how they were measured.
-- Keep sheets: every decision links to the sheet that produced it.
+- Labels on the sheet are 1-4 characters of A-Z, 0-9 and `-` (the tool's bitmap font). Captions, and anything in the owner's language, go in the message: one line per letter.
+- Assets x states (burn stages of three houses, open and closed doors of a set): `--cols N`, one asset per row, approved state first, `--keep-rows N` to prove the foot line did not move.
+- Animation strips: `--strip W` lays each strip's frames side by side (one row per strip) to check frame edges, anchor and colour per frame. Timing still needs a clip from the engine.
+- Where sheets live: write them to a git-ignored scratch folder per round (for example `.tmp-<round>/`, or the folder the art rules name) and never commit them. Keep the sheet a decision cites: copy it into the project's approved-sheets folder, if it has one, when the decision is recorded, so every decision links to the sheet that produced it.
 
 ## In-engine captures
 - Capture every target resolution (for example 1920x1080 and 1280x800). Problems show at one size and not the other: wrapping text, markers lost, pixels too small.
 - Capture the real scene with the real HUD, the asset among its neighbours. An asset can pass alone and fail in composite, and the reverse: test both.
+- An effect on a base asset (fire on a roof, smoke from a chimney) is judged where the engine places it: capture the scene with the effect at its real anchor. Composing the two by hand for a sheet hides anchor bugs; if a still composite is needed, have the project's bake or preview script place the strip by the same anchor data the engine reads.
 - Anything that moves gets a clip, a GIF or a runnable build. Stills misled in both directions: smoke looked like a grey stick in a still and fine in motion; a torch looked fine in a still and floated in motion.
 - Name the conditions: time of day, lights on or off, zoom.
 
@@ -93,6 +97,7 @@ Exploration ends when it stops paying.
 - Work given to another agent or tool is visible to the owner: what was delegated, to what, and the result as files, not only a summary.
 - The delegating agent reviews the result itself before showing it.
 - Art made on a separate branch or in a parallel session ends with a hand-off note (decisions, files, caveats) and is merged on the owner's word.
+- Before the hand-off, run the project's full test suite with the new art in place: new frames, states or files can switch engine code paths and break tests far from the art.
 
 ## Records
 - Each art decision: the sheet, the options, the owner's pick and reason, what it overturns, the recipe. Sync the art rules in the same step.

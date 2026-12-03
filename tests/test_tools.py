@@ -1062,6 +1062,69 @@ class PixelCheckTest(unittest.TestCase):
             (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"max_colour": 5}}), encoding="utf-8")
             self.assertEqual(run_rc(PIXEL_CHECK, root / "ok.png")[0], 2)                # unknown key
 
+    def test_several_targets_give_one_merged_report(self):
+        code, rep = self.check(self.dir / "clean.png", self.dir / "x3.png", self.dir / "clean.png")
+        self.assertEqual(code, 0, rep)
+        self.assertEqual(sorted(i["path"] for i in rep["images"]), ["clean.png", "x3.png"])   # named twice, once
+        code, rep = self.check(self.dir / "clean.png", self.dir)                           # file plus its folder
+        self.assertEqual(code, 1)
+        self.assertEqual(len(rep["images"]), 5)
+        self.assertEqual(run_rc(PIXEL_CHECK, self.dir / "clean.png", self.dir / "missing.png")[0], 2)
+        code, out = run_rc(PIXEL_CHECK, self.dir / "clean.png", self.dir / "x2_5.png")
+        self.assertEqual(code, 1)
+        self.assertIn("pixel_check · 2 images", out)
+        self.assertIn("x2_5.png [non-uniform-grid]", out)
+
+    def test_colour_cap_per_frame_of_a_strip(self):
+        def frame(seed):                                          # 8 colours per frame, different in each frame
+            cols = [((seed * 40 + i * 25) % 256, (seed * 90 + i * 11) % 256, 60 + i * 20, 255) for i in range(8)]
+            return [[cols[(x // 2 + y // 4) % 8] for x in range(16)] for y in range(16)]
+        frames = [frame(s) for s in range(4)]
+        strip = [sum((f[y] for f in frames), []) for y in range(16)]   # 64x16, 4 frames of 16, 32 colours in all
+        busy = [r[:] for r in strip]
+        for x in range(16, 32):                                   # frame 2 gets 16 extra colours
+            busy[0][x] = (x * 7, 200, 13, 255)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "effects").mkdir()
+            write_png(root / "effects" / "fire.png", strip)
+            write_png(root / "effects" / "busy.png", busy)
+            fire = root / "effects" / "fire.png"
+            code, rep = self.check(fire, "--max-colors", "12", "--scale", "1")
+            self.assertEqual(code, 1)                             # whole strip: 32 colours over a cap of 12
+            self.assertIn("too-many-colors", self.codes(rep))
+            code, rep = self.check(fire, "--max-colors", "12", "--scale", "1", "--frame-width", "16")
+            self.assertEqual(code, 0, rep)
+            img = rep["images"][0]
+            self.assertEqual((img["frames"], img["max_frame_colors"], img["frames_over_cap"]), (4, 8, 0))
+
+            def config(rule):
+                (root / "gd.config.json").write_text(json.dumps(
+                    {"pixel_art": {"scale": 1, "rules": [dict({"match": "*effects/*", "max_colors": 12}, **rule)]}}),
+                    encoding="utf-8")
+            config({"frames": 4})
+            code, rep = self.check(root / "effects")
+            self.assertEqual(code, 1)
+            by = {i["path"]: i for i in rep["images"]}
+            self.assertEqual(by["effects/fire.png"]["problems"], [])
+            self.assertEqual([p["code"] for p in by["effects/busy.png"]["problems"]], ["too-many-colors"])
+            self.assertIn("frame 2", by["effects/busy.png"]["problems"][0]["message"])
+            code, out = run_rc(PIXEL_CHECK, fire)
+            self.assertIn("4 frames, at most 8 each", out)
+            config({"frames": 3})                                 # 64 is not 3 frames
+            code, rep = self.check(fire)
+            self.assertEqual((code, self.codes(rep)), (1, ["frame-size"]))
+            config({"frame_width": 24})
+            code, rep = self.check(fire)
+            self.assertEqual((code, self.codes(rep)), (1, ["frame-size"]))
+            config({"frame_width": 16, "tile": 16})               # two scopes for one image
+            self.assertEqual(self.check(fire)[0], 2)
+            config({"tile": 16})                                  # --frame-width replaces the rule's scope
+            code, rep = self.check(fire, "--frame-width", "32")
+            self.assertEqual((code, rep["images"][0]["frames"], self.codes(rep)), (1, 2, ["too-many-colors"]))
+            config({"frames": 0})
+            self.assertEqual(self.check(fire)[0], 2)
+
 
 class CompareSheetTest(unittest.TestCase):
     def read(self, path):
@@ -1174,6 +1237,121 @@ class CompareSheetTest(unittest.TestCase):
             code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "big.png", "--zoom", "8", "--json")
             self.assertEqual(code, 2)
             self.assertIn("limit", json.loads(out)["error"])
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", "--labels", "Café", "--json")
+            self.assertEqual(code, 2)                                                   # bitmap font: A-Z 0-9 -
+            self.assertIn("message to the owner", json.loads(out)["error"])
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", "--row-labels", "a")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "a.png", "--keep-rows", "1")[0], 2)
+
+    def test_grid_of_assets_by_states(self):
+        houses = [px_sprite(16, 16, 20 + i) for i in range(2)]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            files = []
+            for i, base in enumerate(houses):
+                fire = [r[:] for r in base]
+                for y in range(2, 6):                              # flames on the roof, nothing at the base
+                    fire[y][4:9] = [(250, 120 + 10 * y, 20, 255)] * 5
+                ash = [[(p[0] // 3, p[1] // 3, p[2] // 3, p[3]) if p[3] else p for p in r] for r in base]
+                for name, rows in (("base", base), ("fire", fire), ("ash", ash)):
+                    write_png(root / f"h{i}_{name}.png", rows)
+                    files.append(root / f"h{i}_{name}.png")
+            code, out = run_rc(COMPARE_SHEET, root / "g.png", *files, "--cols", "3", "--row-labels", "mud,tile",
+                               "--labels", "base,fire,ash", "--zoom", "2", "--diff", "--json")
+            self.assertEqual(code, 0, out)
+            rep = json.loads(out)
+            self.assertEqual(rep["mode"], "grid")
+            self.assertEqual([c["label"] for c in rep["columns"]], ["BASE", "FIRE", "ASH"])
+            self.assertEqual([r["label"] for r in rep["rows"]], ["MUD", "TILE"])
+            self.assertTrue(rep["rows"][1]["cells"][2]["path"].endswith("h1_ash.png"))
+            fire = [x for x in rep["diff"] if x["label"] == "FIRE"]
+            self.assertEqual([(x["row"], x["changed"], x["bbox"]) for x in fire],
+                             [("MUD", 20, [4, 2, 8, 5]), ("TILE", 20, [4, 2, 8, 5])])
+            w, h, rows = self.read(root / "g.png")
+            self.assertEqual([w, h], rep["size"])
+            self.assertEqual(sum(1 for r in rows for p in r if p[:3] == (255, 0, 255)),
+                             sum(x["changed"] for x in rep["diff"]) * 2 * 2)   # a DIFF row per asset, at x2
+            code, out = run_rc(COMPARE_SHEET, root / "g2.png", *files, "--cols", "3")
+            self.assertEqual(code, 0, out)
+            self.assertIn("grid 2x3", out)
+            self.assertIn("2/C", out)
+            # a state that barely differs from another in its row is a near twin
+            twin = [r[:] for r in houses[0]]
+            twin[8][8] = (1, 2, 3, 255)
+            write_png(root / "twin.png", twin)
+            code, out = run_rc(COMPARE_SHEET, root / "g3.png", files[0], root / "twin.png", "--cols", "2", "--json")
+            self.assertEqual((code, [p["code"] for p in json.loads(out)["problems"]]), (1, ["near-identical"]))
+            self.assertIn("1/A and 1/B", json.loads(out)["problems"][0]["message"])
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "g4.png", *files[:5], "--cols", "3")[0], 2)  # 5 of 6
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "g4.png", *files, "--cols", "3", "--zoom", "1,2")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "g4.png", *files, "--cols", "3", "--strip", "8")[0], 2)
+
+    def test_keep_rows_guards_the_foot_line_of_derived_states(self):
+        base = px_sprite(16, 14, 30) + [[CLEAR] * 16 for _ in range(2)]   # foot line at y 13, 2 empty rows below
+        roof = [r[:] for r in base]
+        roof[3][6] = (255, 140, 0, 255)                           # change high up: allowed
+        foot = [r[:] for r in base]
+        foot[12][7] = (255, 140, 0, 255)                          # change one row above the foot line
+        below = [r[:] for r in base]
+        below[15][2] = (90, 60, 30, 255)                          # a new pixel under the foot line
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name, rows in (("base", base), ("roof", roof), ("foot", foot), ("below", below)):
+                write_png(root / f"{name}.png", rows)
+            write_png(root / "taller.png", px_sprite(16, 18, 30))
+            args = [root / "s.png", root / "base.png", root / "roof.png", root / "foot.png", root / "below.png",
+                    root / "taller.png", "--min-diff", "0", "--zoom", "1", "--json"]
+            code, out = run_rc(COMPARE_SHEET, *args, "--keep-rows", "1")
+            rep = json.loads(out)
+            self.assertEqual(code, 1)
+            msgs = [p["message"] for p in rep["problems"] if p["code"] == "bottom-rows-changed"]
+            self.assertEqual(len(msgs), 2)                        # below.png and taller.png
+            self.assertTrue(msgs[0].startswith("D changes 1 px") and "y 15-15" in msgs[0], msgs)
+            self.assertIn("16x18", msgs[1])
+            by = {k["label"]: k for k in rep["keep_rows"]}
+            self.assertEqual((by["B"]["from_y"], by["B"]["changed"]), (13, 0))
+            self.assertEqual(by["C"]["changed"], 0)               # y 12 is above a 1-row guard
+            code, out = run_rc(COMPARE_SHEET, *args, "--keep-rows", "2")
+            rep = json.loads(out)
+            self.assertEqual({k["label"]: k["changed"] for k in rep["keep_rows"]},
+                             {"B": 0, "C": 1, "D": 1, "E": None})
+            self.assertEqual(rep["keep_rows"][1]["bbox"], [7, 12, 7, 12])
+            code, out = run_rc(COMPARE_SHEET, root / "s2.png", root / "base.png", root / "roof.png", "--keep-rows",
+                               "3", "--min-diff", "0")
+            self.assertEqual(code, 0, out)
+            self.assertIn("keep B vs A: rows 11 and below unchanged", out)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "base.png", root / "roof.png",
+                                    "--keep-rows", "0")[0], 2)
+
+    def test_strip_contact_sheet(self):
+        frames = [px_sprite(10, 12, 40 + k) for k in range(4)]
+        strip = [sum((f[y] for f in frames), []) for y in range(12)]                 # 40x12, 4 frames
+        held = [sum((f[y] for f in (frames[0], frames[0], frames[1])), []) for y in range(12)]   # a held frame
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "fire.png", strip)
+            write_png(root / "smoke.png", held)
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "fire.png", root / "smoke.png", "--strip", "10",
+                               "--zoom", "2", "--json")
+            self.assertEqual(code, 0, out)                        # held frames are not near twins in a strip
+            rep = json.loads(out)
+            self.assertEqual(rep["mode"], "strip")
+            self.assertEqual([c["label"] for c in rep["columns"]], ["1", "2", "3", "4"])
+            self.assertEqual([r["label"] for r in rep["rows"]], ["A", "B"])
+            self.assertIsNone(rep["rows"][1]["cells"][3])          # the shorter strip leaves an empty cell
+            self.assertEqual(rep["rows"][0]["cells"][2]["frame"], 3)
+            _, _, rows = self.read(root / "s.png")
+            colours = {p[:3] for r in rows for p in r}
+            self.assertTrue({p[:3] for f in frames for r in f for p in r if p[3]} <= colours)
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "fire.png", "--strip", "10", "--diff",
+                               "--row-labels", "fire", "--json")
+            self.assertEqual(code, 0, out)
+            self.assertEqual([x["label"] for x in json.loads(out)["diff"]], ["2", "3", "4"])   # against frame 1
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "fire.png", "--strip", "10")
+            self.assertIn("4 frames of 10x12", out)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "fire.png", "--strip", "12")[0], 2)
+            self.assertEqual(run_rc(COMPARE_SHEET, root / "s.png", root / "fire.png", "--strip", "10",
+                                    "--row-labels", "a,b")[0], 2)
 
 
 class InstallTest(unittest.TestCase):

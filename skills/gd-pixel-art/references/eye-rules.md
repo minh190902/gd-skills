@@ -7,6 +7,7 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [Ground and terrain](#ground-and-terrain)
 - [Vegetation](#vegetation)
 - [Buildings and props](#buildings-and-props)
+- [Derived states](#derived-states)
 - [Units and animation](#units-and-animation)
 - [Portraits](#portraits)
 - [Effects and lighting](#effects-and-lighting)
@@ -47,6 +48,16 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [ ] Big objects may span several tiles; a cart, a well, a sack sized against a person.
 - [ ] Damaged or burning states are the same building in stages (catching, blaze, collapse), not a new building.
 
+## Derived states
+A state or variant of an approved asset (damaged, burning, collapsed, open, lit, snowed on). The parent is the baseline; the state inherits its locks.
+- [ ] The game shows this state: a code path or data entry selects it. Why: a full set of stages was drawn for a state the game never reached.
+- [ ] Same canvas size and anchor as the parent; the foot line, the outline at the base and the contact shadow are unchanged (`compare_sheet.py --keep-rows N` against the parent; `--cols` for several assets at once). Why: a state that shifts by one row makes the building jump when it changes.
+- [ ] The diff against the parent (`--diff`) covers only the parts meant to change; nothing drifts elsewhere.
+- [ ] Same shading recipe, outline and brightness band as the parent; new materials (char, ash, rubble) use ramps from the palette, not new colours outside it.
+- [ ] Effects that sit on the state (fire, smoke) are separate layers with a whole-pixel anchor in the parent's coordinates, judged on the parent in the engine.
+- [ ] States of one asset differ visibly from each other at 1x (`compare_sheet.py` fails near twins in a row).
+- [ ] The engine code and tests that load the new files still pass: run the project's full test suite.
+
 ## Units and animation
 - [ ] Frames baked at bake time from a skeleton or rig; no runtime interpolation or rotation of pixel pieces. Why: 10-18 flicker beats per action, broken grid at the joints.
 - [ ] Frame budget about 14 per unit type: idle 2, walk 4, attack 3, hit 2, down 3. Every frame held at least 100 ms.
@@ -80,7 +91,8 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [ ] Smoke starts at a tongue tip, is continuous, drifts with the wind from the base, and fades by removing pixels (quanta), not by alpha.
 - [ ] Effects sized to their object (a one-tile fire on a 2x2 house looks tiny) and at most about 1.5 tiles tall so they do not cover units.
 - [ ] Two layers: a lit layer (smoke, logs, dust, water: receives light) and a self-lit layer (flame, coals, spark cores); no baked glow pool on the ground once real lights exist.
-- [ ] Effect colour cap per frame (12 is a starting point) and a recorded orphan exception for sparks.
+- [ ] Effect colour cap per frame (12 is a starting point) and a recorded orphan exception for sparks. Say which scope the cap means: per frame (`frame_width` or `frames` in the family's rule) or for the whole strip (no frame key; frames then share one cap, so a strip of varied frames needs a higher number). Mixing the two up either hides over-coloured frames or fails a clean strip.
+- [ ] Frames stay inside their cell: no opaque pixel cut by the frame edge, the same anchor in every frame (`compare_sheet.py --strip W` lays the frames side by side).
 - [ ] Light computed at art resolution (or a whole fraction of it), sampled at pixel centres, then scaled by a whole number; each pass has the right texture filter.
 - [ ] Night stays readable: about 84 % dark pixels with fires lit, not 90 % or more; measure under the conditions the player sees (with the fires) and say how it was measured.
 - [ ] Dawn and dusk by colour only: fog bands read as a light streak and cover bridges and boats.

@@ -2,6 +2,22 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.7.2] - 2026-12-03
+
+Fixes from the first real use of gd-pixel-art (burn stages derived from an approved house set, effect strips with an anchor file).
+
+### Added
+- `compare_sheet.py --cols N`: an assets x states grid (one asset per row, approved state first, images given row by row) at one zoom, with `--row-labels`; near twins are checked within each row.
+- `compare_sheet.py --strip W`: a motion contact sheet, each strip cut into frames W art pixels wide, one row per strip, frames numbered; held frames are not flagged as near twins. A GIF writer was left out: timing is judged on an engine clip.
+- `compare_sheet.py --keep-rows N`: derived states must keep the baseline's size, foot line (its lowest opaque row) and the N-1 rows above it, or a `bottom-rows-changed` problem. `--diff` and `--keep-rows` compare against the first cell of each row in grid and strip layouts.
+- `pixel_check.py` takes several files or folders in one run (one merged report; an image named twice is checked once; the config is looked up from the first target).
+- `pixel_check.py` colour-cap scope per frame: `frame_width` or `frames` in `pixel_art` and its rules, or `--frame-width N`; a `frame-size` problem when a strip is not a whole number of frames; a cap with no tile or frame key still covers the whole image.
+- gd-pixel-art workflow: confirm an asset or state is reachable in game before drawing it; a short derived-asset path that inherits the approved parent's locks and lists only what changes; run the project's full test suite once new art is wired in; where review sheets live (a git-ignored scratch folder per round, only cited sheets kept in an approved-sheets folder).
+- Eye rules: a "Derived states" checklist (reachable, same canvas, anchor and foot line, diff only where meant, same recipe, effects on their own anchored layer) and the colour-cap scope for effect strips; review-loop notes on label limits, state grids, strip sheets and judging an effect on its base asset in the engine.
+
+### Changed
+- `compare_sheet.py` label errors say the limit (1-4 of A-Z, 0-9, `-`) and that captions go in the message to the owner. The docs say the `--diff` share and box are printed in text mode too.
+
 ## [0.7.1] - 2026-12-03
 
 Review fixes for gd-pixel-art after a blind A/B test: with the skill, reviewers caught more flaws but passed fewer approved images, and reviewers in both arms invented defects, judged version pairs backwards and named symptoms instead of causes.

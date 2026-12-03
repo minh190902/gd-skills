@@ -6,7 +6,7 @@ Copy into the message to the owner. Plain language only: no internal codes, file
 
 **What this is about:** <one line: which asset or family, and why it changed ("the village houses: you said they float")>
 
-**Sheet:** <path or attached image> — letters under each column, zoom at the left of each row.
+**Sheet:** <path or attached image> — letters under each column, zoom (or asset) at the left of each row. Captions are here, not on the sheet.
 - **<A or "Now">** the current version.
 - **<B>** <what is different, as seen: "contact shadow under every wall, grass strip along the base">.
 - **<C>** <what is different>.
@@ -35,6 +35,8 @@ Checklist before sending:
 - [ ] The current version is a column, if one exists.
 - [ ] 2-4 options; each differs visibly at 1x (`compare_sheet.py` exit 0); the diff row shows only the intended changes.
 - [ ] Every weak point named has a location and was checked on a zoomed crop.
+- [ ] Derived states: the foot line and base rows match the approved state (`--keep-rows`), and the game shows each state.
+- [ ] The sheet sits in a git-ignored scratch folder; the project's full test suite passed with the new art in place.
 - [ ] Captures at every target resolution; a clip for anything that moves.
 - [ ] The asset shown alone and in composite.
 - [ ] No internal codes without a description.
