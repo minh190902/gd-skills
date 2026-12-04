@@ -130,7 +130,7 @@ Reviewers, human or AI, invent defects, judge two versions backwards, and name s
 
 The message template: [templates/art-review-request.md](templates/art-review-request.md). Sheet rules, the stop rule and how to read the owner's answers: [references/review-loop.md](references/review-loop.md).
 
-**Handing art work to another agent** (a subagent, a parallel session, a headless agent CLI): the brief, permissions and shell hygiene for non-interactive runs, and how to review what comes back: [references/delegating.md](references/delegating.md).
+**Handing art work to another agent** (a subagent, a parallel session, a headless agent CLI): the brief (base commit, absolute paths), permissions and shell hygiene for non-interactive runs, scripted calls, and how to review what comes back: [references/delegating.md](references/delegating.md).
 
 What owners' words usually point to (check before changing anything):
 

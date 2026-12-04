@@ -56,6 +56,7 @@ Where each route tends to land (verify for your game):
 8. **Layers** (parallax, a figure over a background) are cut by a mask from the layout, not by asking the model for each layer: a model asked for the near layer redraws the whole scene.
 9. Named characters are drawn separately and composited, so one face stays one face across scenes.
 10. **Describe period or niche objects by shape, not by name.** A model asked for an old garment or tool by its historical name often draws another object (a tall tiered hat for a low flat-topped cap). Describe the shape in words (flat top, low, closed over the hair knot) and check the result against a source before building on it; drop images that do not match.
+11. **Code passes after the AI step take the variant as a parameter.** A cleanup or style pass written for the base variant (a neutral expression, a day image) erases what the other variants change: one flattened raised brows and trimmed an open mouth back to a closed line, so a clear fear face came out almost neutral. Each pass gets the variant (expression, state) as an input; overlays the pass would cover (sweat, tears) go on after it; each variant is compared before and after the pass (`compare_sheet.py --diff`): a change outside what the pass is for is a bug in the pass.
 - Failure modes seen: lit from the wrong side, inner ink too thick, drift between expressions, invented objects, 16:9 output for a 2:1 frame (render at the model's ratio, then crop), style drift to another region's architecture when asked for a higher resolution.
 
 ## Hybrids that worked

@@ -1,6 +1,6 @@
 # gd-skills — Game Design Skills for Claude Code
 
-[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.8.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.8.1-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A set of 19 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);

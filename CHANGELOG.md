@@ -2,6 +2,23 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.1] - 2026-12-04
+
+Fixes from a fourth round of real use of gd-pixel-art (agents in worktrees, expression variants of layered portraits, a script driving an agent CLI for image edits): 7 friction-log entries, sorted into 7 rule changes, no tool change, none dropped. Numbered 0.8.1 rather than 0.7.5 because 0.8.0 is already released and a lower number would read as a downgrade.
+
+### Added
+- Delegating, the brief: cut the agent's worktree from the latest main and write the base commit and the expected sizes (board, canvas, frames) in the brief; the agent checks them and stops on a mismatch. Every path absolute inside the worktree, the main checkout forbidden by path.
+- Delegating, a new section "Calling an agent CLI from a script": one image per call with its paths in the prompt, the image folder added to the tool's workspace, one task at a time, a follow-up call when no output path comes back; success is the expected new file, not exit code 0, and a runner with model fallback says by name which models are out of quota.
+- Routes, AI image step 11: code passes after the AI step take the variant (expression, state) as a parameter, overlays go on after them, and each variant is diffed before and after the pass.
+- Eye rules, portraits: a smile at 64 px is the two end pixels one row above the middle and mouth trimming must keep them; fear at small size sits in brows, mouth and a sweat drop, not enlarged eyes, with a sideways-glance variant on the sheet.
+
+### Changed
+- SKILL.md: the pointer to `delegating.md` names the new brief items and scripted calls (no other change; the description is unchanged).
+
+### Not done
+- No script change: the expression and mouth rules are checked by eye and by `compare_sheet.py --diff`, which already exists; the runner checks belong to the project's own runner script.
+- gd-shaders unchanged: no entry touched shaders.
+
 ## [0.8.0] - 2026-12-04
 
 Token diet: less text in the agent's context at every session start and on every skill load, with the same review quality (the critique rules in gd-design-review, gd-originality and gd-unstuck are unchanged).

@@ -81,7 +81,8 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 ## Portraits
 - [ ] No sun-direction half-face shadow: on a face it reads as a scar. Use a flat base face with soft form shading. A light patch on the cheekbone reads as a scar too: keep highlights inside the skin ramp's soft steps.
 - [ ] Base face plus feature boxes (eyes, brows, mouth, beard); expressions change features only, never re-render the person.
-- [ ] Mouth is one solid ink stroke, no stray dots at the corners, at most 7 px wide at 64 px (aim for 6).
+- [ ] Mouth is one solid ink stroke, no stray dots at the corners, at most 7 px wide at 64 px (aim for 6). A smile at 64 px is the two end pixels one row above the middle: a step that trims the mouth to one row per column drops them, so it must keep (or restore) them.
+- [ ] Fear and alarm at small size sit in the brows (inner ends raised), the mouth (slightly open) and an overlay (a sweat drop), not in enlarged eyes: wide AI eyes read as staring, most of all on young and female faces. Keep the base eye shape and put a variant with the pupils moved one pixel sideways (a glance) on the sheet.
 - [ ] Inner face lines never in the darkest skin step (they turn into scars and dirt); a nose ridge copied from a render reads as a scar.
 - [ ] Sweat, tears and blush as a separate overlay layer: a sweat drop painted in skin colours reads as a pimple.
 - [ ] Eye whites as small clumps, not scattered single pixels (speckle). Eyes from an AI image at small size (64 px) speckle even after the pixel fixer: rebuild them as a bake step from an eye template placed at each iris, and test that the step is idempotent (a second run changes nothing).

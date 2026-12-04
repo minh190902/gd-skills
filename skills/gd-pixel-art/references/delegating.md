@@ -5,12 +5,15 @@ Use this when art work goes to a subagent, a parallel session or an agent CLI ru
 ## Contents
 - [The brief](#the-brief)
 - [Non-interactive runs](#non-interactive-runs)
+- [Calling an agent CLI from a script](#calling-an-agent-cli-from-a-script)
 - [Shell and file hygiene](#shell-and-file-hygiene)
 - [Reviewing what comes back](#reviewing-what-comes-back)
 
 ## The brief
 - **Goal and done.** One asset or family, the route, what done looks like (checker clean, sheet built, captures at every resolution) and the questions it may not decide for the owner.
 - **Decisions in force.** The art rules, the approved siblings, and the recent decisions for this family and its neighbours, rejections included and decisions from parallel sessions too. Why: an agent reused an object the owner had rejected that day.
+- **Base and expected data.** Cut the agent's branch or worktree from the latest main (or the branch that ships), and write in the brief the base commit and the sizes the work expects (board size, canvas size, frame count). The agent checks the data it finds against the brief before drawing, and on a mismatch it stops and reports. Why: three agents got worktrees cut from an older art branch with a smaller board; one noticed and stopped, two built on the wrong base.
+- **Absolute paths, one checkout.** Write every path as an absolute path inside the agent's worktree, and forbid the main checkout by its path. Why: a brief that named one file in the main checkout led the agent to read every relative path against the main checkout; it read the wrong files and ran into permission blocks.
 - **Where it may write.** Its own scratch folder; a scratch scene or test folder when it must place art in a scene. Name the files it must not edit, and list the files that place assets in scenes (placement often lives in code), marking which are off-limits. When a needed change sits in an off-limits file, it reports the exact change (file, line, value) instead of working around it.
 - **Report first.** The report path, and the rule to write the report as soon as the main work is done, before anything optional: a run that stops early still leaves its findings.
 - **A friction log.** Where the skill or the brief was missing, wrong or slow ([templates/friction-log.md](../templates/friction-log.md)).
@@ -23,6 +26,11 @@ Agent CLIs in print or headless mode behave differently from an interactive sess
 - **Build permission files by code.** Windows paths typed by hand into JSON break (`\t` in `C:\tools` becomes a tab, `\U` is an error); write the file with a JSON library from real paths, then load it back to check. Paths must match the workspace exactly as the tool sees it (drive letter case, slashes, the worktree rather than the main checkout).
 - **Allow reading what the brief points to.** The worktree itself and the folder the skills are installed in; a run blocked from reading a skill file stops there.
 - **Engine and tool binaries by their exact name.** An engine's console binary or a version-control command with a directory flag is a different command to the allow list than the plain one: list the exact form the agent will call.
+
+## Calling an agent CLI from a script
+A batch of image edits run by a script through an agent CLI (one call per image) was stable once the calls had this form.
+- **One image per call, its path in the prompt.** Write the input and output paths in the prompt itself, add the image folder to the tool's workspace (its add-directory flag), and say "one task at a time, no chained commands". When the first call does not return the output path, a short follow-up in the same conversation (the tool's continue flag) asks for it. Measured: 16 edits, 47-102 s each, two in parallel, no failed call.
+- **Success is the expected file, not the exit code.** The runner checks that each output file exists and is newer than the call, reads the tool's output for quota and rate-limit messages, and when it falls back from one model to another, reports by name which models are out of quota ("all models out of quota" when none is left). Why: a runner returned exit code 0 with no image while both models had run out of quota in the middle of a batch.
 
 ## Shell and file hygiene
 - **Keep line endings.** Reading a file in text mode and writing it back, or `sed -i` in some shells, turns CRLF files into LF (or the reverse) and the diff shows every line. Read and write bytes, or open with `newline=""`, and check the diff before handing over.
