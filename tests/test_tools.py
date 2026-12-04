@@ -1128,6 +1128,34 @@ class PixelCheckTest(unittest.TestCase):
                 self.assertEqual(rep["images"][0]["path"], "scratch/face_b.png")   # still named where it is
             code, out = run_rc(PIXEL_CHECK, var, "--match-as", "art/portraits/")
             self.assertIn("rule *portraits/*", out)
+            self.assertNotIn("hint:", out)
+
+    def test_unmatched_hint_and_match_as_without_a_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, scratch = Path(d) / "game", Path(d) / "scratch"     # a scratch folder outside the game tree
+            (game / "docs" / "design").mkdir(parents=True)
+            (game / "art" / "portraits").mkdir(parents=True)
+            cfg = game / "docs" / "design" / "gd.config.json"
+            cfg.write_text(json.dumps({"pixel_art": {"rules": [{"match": "*portraits/*", "max_colors": 5}]}}),
+                           encoding="utf-8")
+            scratch.mkdir()
+            write_png(game / "art" / "portraits" / "face.png", self.sprite)
+            write_png(game / "art" / "hut.png", self.sprite)
+            write_png(scratch / "face_b.png", self.sprite)
+            code, rep = self.check(game / "art")
+            self.assertEqual((code, rep["unmatched"]), (1, 1))                 # hut.png matched no rule
+            code, out = run_rc(PIXEL_CHECK, game / "art")
+            self.assertIn("hint: 1 of 2 images matched no rule", out)
+            self.assertIn("--match-as", out)
+            code, rep = self.check(scratch / "face_b.png")                     # no config found: no rules, no hint
+            self.assertEqual((code, rep["config"], rep["unmatched"]), (0, None, 0))
+            code, out = run_rc(PIXEL_CHECK, scratch / "face_b.png", "--match-as", "art/portraits/", "--json")
+            self.assertEqual(code, 2)                                          # not silently the defaults
+            self.assertIn("--config", json.loads(out)["error"])
+            code, rep = self.check(scratch / "face_b.png", "--match-as", "art/portraits/", "--config", cfg)
+            self.assertEqual(code, 1)
+            self.assertEqual(self.codes(rep), ["too-many-colors"])
+            self.assertEqual((rep["images"][0]["rule"], rep["unmatched"]), ("*portraits/*", 0))
 
     def test_colour_cap_per_frame_of_a_strip(self):
         def frame(seed):                                          # 8 colours per frame, different in each frame
@@ -1544,6 +1572,49 @@ class CompareSheetTest(unittest.TestCase):
                                    "--json")
                 self.assertEqual(code, 2, font)
                 self.assertIn("font", json.loads(out)["error"])
+
+    def test_row_captions_in_any_language_for_grids_and_strips(self):
+        cells = [[[(40 * k + 20, 200 - 30 * k, 90, 255)] * 6 for _ in range(6)] for k in range(4)]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            files = []
+            for k, rows in enumerate(cells):
+                write_png(root / f"c{k}.png", rows)
+                files.append(root / f"c{k}.png")
+            make_ttf(root / "f.ttf")
+            args = [*files, "--cols", "2", "--row-labels", "hut,barn", "--zoom", "2", "--bg", "ffffff",
+                    "--font", root / "f.ttf"]
+            code, out = run_rc(COMPARE_SHEET, root / "plain.png", *args, "--json")
+            self.assertEqual(code, 0, out)
+            plain = json.loads(out)
+            code, out = run_rc(COMPARE_SHEET, root / "cap.png", *args, "--row-caption", "hut=E\u0301 \u1ebe E E E E",
+                               "--json")
+            self.assertEqual(code, 0, out)
+            rep = json.loads(out)
+            self.assertEqual([r.get("caption") for r in rep["rows"]], ["\u00c9 \u1ebe E E E E", None])   # NFC
+            self.assertGreater(rep["size"][0], plain["size"][0])                 # the label column widens
+            first_col = rep["layout"]["columns"][0]["x"][0]
+            row0 = rep["layout"]["rows"][0]["y"]
+            self.assertGreater(row0[1] - row0[0], plain["layout"]["rows"][0]["y"][1] - plain["layout"]["rows"][0]["y"][0])
+            w, h, rows = self.read(root / "cap.png")
+            label_ink = [y for y in range(row0[0], row0[1] + 1) for x in range(16, first_col - 24)
+                         if sum(rows[y][x][:3]) < 300]
+            self.assertTrue(label_ink and max(label_ink) > row0[0] + 21)          # caption under the bitmap label
+            self.assertTrue(any(0 < sum(rows[y][x][:3]) < 3 * 240 and rows[y][x][:3] != (17, 17, 17)
+                                for y in range(row0[0], row0[1] + 1) for x in range(16, first_col - 24)))
+            code, out = run_rc(COMPARE_SHEET, root / "s.png", files[0], files[1], "--strip", "6", "--zoom", "2",
+                               "--font", root / "f.ttf", "--row-caption", "B=E", "--json")
+            self.assertEqual(code, 0, out)                                        # default row labels A, B
+            self.assertEqual([r.get("caption") for r in json.loads(out)["rows"]], [None, "E"])
+            for bad in (["--row-caption", "shed=E"],                              # no such row
+                        ["--row-caption", "hut=EZ"],                              # no glyph for Z
+                        ["--row-caption", "hut"],
+                        ["--row-caption", "hut=E", "--row-caption", "HUT=E"]):
+                self.assertEqual(run_rc(COMPARE_SHEET, root / "x.png", *args, *bad)[0], 2, bad)
+            code, out = run_rc(COMPARE_SHEET, root / "x.png", files[0], files[1], "--font", root / "f.ttf",
+                               "--row-caption", "X1=E", "--json")
+            self.assertEqual(code, 2)                                             # option rows are zooms
+            self.assertIn("--cols or --strip", json.loads(out)["error"])
 
     def test_crop_measures_the_object_not_the_capture(self):
         old = [[(40 + (x * 3) % 50, 90, 60, 255) for x in range(160)] for _ in range(120)]

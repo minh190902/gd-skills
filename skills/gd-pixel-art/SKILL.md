@@ -76,11 +76,14 @@ Every route is open; choose per family **by a small experiment on one real asset
 | **3D render → pixel** | units with many frames, buildings, anything that must hold one camera angle | thin details (they break up), small faces | oblique camera fixed for the game, id and shade passes, tiers by percentile, fixes for render faults |
 | **AI image → pixel** | portraits, scene and cover art, material painted over a layout | many assets that must match, exact sizes, animation frames | licence chain, pixel fixer, palette lock by zone, declaration |
 | **Hybrid** | 3D or code for shape and layout, AI for material; 3D for shape, code for thin details | — | one owner of each layer; see `references/routes.md` |
+| **Layered asset** (base + worn or held parts: face + headwear, unit + weapon) | many variants from shared bases | parts that ignore the layer under them | split at the 3D block level when there are blocks, outline and check the composite: [routes.md](references/routes.md#layered-assets) |
 
 Before excluding a route ("AI cannot do pixel art", "3D looks plastic"), try it once on one asset. Before shipping a route, confirm its licence. Details, steps per route and failure modes: [references/routes.md](references/routes.md).
 
 ## 2. Workflow A — plan (lock before drawing)
 **First, is it reachable in game?** Before drawing an asset or a state, find where the game shows it (the code path or data that selects it, the scene it appears in). If nothing shows it, raise that with the owner first: art was drawn for a state the game never reached.
+
+**Then, what is already decided?** List the art decisions in force for the family and its neighbours on screen: approvals, rejections (an asset the owner just turned down), and decisions made in a parallel round or session. Why: an agent reused an object the owner had rejected that day and drew continuous smoke where clustered puffs had been approved.
 
 **Derived asset** (a new state or variant of an approved asset: damaged, burning, open, lit, a recolor that must be drawn): skip the locks below. It inherits the parent's ruler, grid, palette, light, cap and scope, outline, contact rule and recipe. Write down only what changes (which rows, which parts, which frames and effects), what must stay pixel for pixel (canvas size, anchor, foot line, outline at the base: check with `compare_sheet.py --keep-rows`), and whether any lock does not fit (then ask). A replacement covers the whole area of what it replaces (no old edge left showing). When a scene or palette has a colour budget, count the slots still free before drawing and say so in the plan: a full budget changes the plan.
 
@@ -104,7 +107,7 @@ For a new asset or family, lock:
 | Orphan ceiling | measured value + 1 | a guard against regressions, not a certificate |
 
 ## 3. Workflow B — make
-1. Follow the route's steps (references/routes.md) and the existing bake scripts. Missing a step that exists (the pixel fixer for AI images is the classic) produced the worst-looking round of the whole campaign. Before fixing pixels the owner criticised, find **every** file that draws them: an effect can live in its own strip and again baked into a composite.
+1. Follow the route's steps (references/routes.md) and the existing bake scripts. Missing a step that exists (the pixel fixer for AI images is the classic) produced the worst-looking round of the whole campaign. Before fixing pixels the owner criticised, find **every** file that draws them: an effect can live in its own strip and again baked into a composite. Trace back from the file that ships (which table, override or later step picks it), not forward from the function with the right name: a prop can have two or three drawing sources where the last one wins.
 2. Work at art resolution: draw, light, rotate and composite on the art grid, then scale by a whole number with nearest filtering. Light computed at screen resolution and then snapped breaks the grid.
 3. Keep alpha 0 or 255. Fades are dither or removing pixels, not alpha.
 4. Shade with the family's recipe (same steps, same light, same brightness band as the approved sibling). A second shading recipe in the same screen reads as a second art set.
@@ -131,7 +134,7 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 ## 5. Workflow C — self-check before showing anything
 1. Run `pixel_check.py` on the changed art (and on captures with `--scale` set to the zoom). Fix problems; decide every note. Run the project's own art checkers on the variants too, wherever they sit, and again after every small fix before handing over; if a checker only reads the game's art folder and cannot be pointed at a scratch folder, say so in the report (`pixel_check.py --match-as` still applies the family's rules).
 2. For a palette-locked game run `shader_audit.py --images` (from `gd-shaders`) on the source art.
-3. Capture the asset **in the engine, in its real scene, at every target resolution**, and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways.
+3. Capture the asset **in the engine, in its real scene, at every target resolution**, and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways. Confirm a newly placed object really shows: layers hidden by conditions (far or margin layers, a capture mode that hides them) drop it without an error.
 4. Look at it alone and in composite, at 1x and at x4-x6, and in greyscale when factions or states must be told apart.
 5. Walk the eye checklist of its family in `references/eye-rules.md` (derived states: also its "Derived states" list).
 6. Once new art is wired into the game (new files the engine loads, new states or frames), run the project's **full** test suite, not only the art checks: new art switches code paths and can break tests elsewhere.
@@ -140,7 +143,7 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 ### Reviewing images (yours or someone else's)
 Reviewers, human or AI, invent defects, judge two versions backwards, and name symptoms instead of causes. Every review follows these steps (details and the findings format: [references/review-loop.md](references/review-loop.md#reviewing-images)):
 1. **Baseline first.** An image the owner marked approved or current is the baseline: differences from it are questions to the owner, not defects.
-2. **Two versions of one asset: diff before judging.** Run `compare_sheet.py sheet.png old.png new.png --diff` and review only what changed (share and box are printed). For captures, `--crop` to the object and freeze animation first, or the diff measures the scene and random frames. A feature both versions share cannot be the reason to prefer one; never praise in one version what you fault in the other.
+2. **Two versions of one asset: diff before judging.** Run `compare_sheet.py sheet.png old.png new.png --diff` and review only what changed (share and box are printed). For captures, `--crop` to the object and freeze animation first, or the diff measures the scene and random frames. A feature both versions share cannot be the reason to prefer one; never praise in one version what you fault in the other. "Same" or "different" is decided by the numbers, never by looking at a scaled-down sheet: a model saw differences where 0 pixels differed. A changed bake chain gets the no-drift check ([review-loop.md](references/review-loop.md#no-drift-check)).
 3. **Causes before symptoms.** Run `pixel_check.py` on every image under review (`--scale` for captures) and report grid, alpha and colour-count problems first; "speckle" or "orphans" on an image with a broken grid is the grid problem.
 4. **Point to it or drop it.** Every claimed defect gives its location (x,y or a named region) and is checked on a zoomed crop (x4-x6) before it is reported.
 5. **Blocking or watch.** Anything that reads as a different object (a scar, a blemish, a hole, a floating object, a wrong size against a person), a broken grid or a family-voice break is blocking, never a watch item.
@@ -155,6 +158,8 @@ Reviewers, human or AI, invent defects, judge two versions backwards, and name s
 6. **Where sheets live:** a git-ignored scratch folder per round (for example `.tmp-<round>/`, or the folder the art rules name), one subfolder per agent when several share it, never committed. Only the sheet a decision cites is copied into the project's approved-sheets folder, if it keeps one, when the decision is recorded.
 
 The message template: [templates/art-review-request.md](templates/art-review-request.md). Sheet rules, the stop rule and how to read the owner's answers: [references/review-loop.md](references/review-loop.md).
+
+**Handing art work to another agent** (a subagent, a parallel session, a headless agent CLI): the brief, permissions and shell hygiene for non-interactive runs, and how to review what comes back: [references/delegating.md](references/delegating.md).
 
 What owners' words usually point to (check before changing anything):
 
@@ -173,7 +178,7 @@ What owners' words usually point to (check before changing anything):
 2. Record the decision (options, the pick, the reason, what it overturns) in the game's decision log, and tighten the guard: per-family cap and orphan ceiling = measured value + 1 in `pixel_art.rules`.
 3. Rebake from the recipe and compare byte for byte (hash) with the approved file. Do the same whenever the bake chain moves or is refactored.
 4. Update the provenance table and, for AI-made art, the declaration sidecar: [templates/asset-provenance.md](templates/asset-provenance.md).
-5. Package the method into a reusable skill only after the owner approves the result; record steps, thresholds and failure modes, nothing game-specific.
+5. Package the method into a reusable skill only after the owner approves the result; record steps, thresholds and failure modes, nothing game-specific. Every agent keeps a friction log while it works (where the skill was missing, wrong or slow, and what got past it): [templates/friction-log.md](templates/friction-log.md).
 
 ## 8. AI images: licence chain and disclosure
 - Use only models or APIs whose terms allow commercial use of the output: open weights under Apache 2.0 or SDXL OpenRAIL++, or a paid API with written commercial terms. Use generally available models, not preview versions (their terms and indemnity often differ). Indemnity, where offered, usually covers raw output only; read what it covers.
@@ -204,6 +209,8 @@ Steps of the AI route and its pixel fixer: [references/routes.md](references/rou
 | A derived state that moves the parent's foot line, outline or size | Inherit the parent's locks; `--keep-rows` against the approved state |
 | Silently tuning the checker until art passes | Keep the failure visible; change a threshold only with a recorded reason |
 | Hallucinated defect (a pixel, tear or mark that is not there) | Give x,y, check it on an x4-x6 crop; no location, no finding |
+| Calling two images same or different by eye on a scaled-down sheet | `--diff`: the changed pixel count decides |
+| Reusing an asset or look the owner rejected | List the decisions in force (approvals and rejections) before drawing |
 | Critiquing shared features (faulting what both versions have) | `--diff` first; judge only the changed region |
 | Verdict inverted between versions (shipping the old one, praising its flaw) | Diff, name which version has the flaw at which location, then decide |
 | Naming the symptom (speckle, noise), not the cause | `pixel_check.py` first; report grid, alpha, colours before symptoms |

@@ -23,6 +23,10 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [ ] **No accidental pattern:** even rows, stripes at a fixed interval, the same instance repeated side by side.
 - [ ] **Whole pixels, alpha 0 or 255**, no stray single pixels that mean nothing (`pixel_check.py`).
 - [ ] **No drift from the approved baseline:** when changing an approved asset, say what is kept, and check it still matches the earlier approved look. A rebake must not move approved files: compare their hashes with the commit that approved them.
+- [ ] **Meaning reads at game size.** An object that is historically right but that players do not recognise is wrong (a period mourning band of rope read as a metal ring; a plain white cloth band read at once). When history and the eye disagree, follow the eye and record the gap.
+- [ ] **Colours from the right group.** A colour taken from the shared palette can still break the project's own colour-group rules (ground colours only from ground ramps): run the project's checker right after choosing colours, before drawing.
+- [ ] **Placed where it can physically be.** Not over a tree canopy, a river or a road it does not belong on; check the placement in the composite capture.
+- [ ] **No stray marks in flat areas of a render:** dots, triangles or rings in the middle of a flat surface are usually hidden geometry poking through (routes.md, 3D step 6), not a pixel problem.
 
 ## Ground and terrain
 - [ ] Ground carries colour variation in large areas, not per-pixel noise; dither only locally, never across the whole surface.
@@ -46,6 +50,7 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [ ] Shadow height comes from each column's real foot line, not one line for the whole sprite; no uniform ink line along the base.
 - [ ] One shadow source per object: baked contact shadow or engine-cast shadow, never both.
 - [ ] Big objects may span several tiles; a cart, a well, a sack sized against a person.
+- [ ] Thin diagonals (stakes, spokes, poles) one shade step along their length, at most a one-step lighter tip. Why: a 2-px diagonal whose two columns used different steps made small clusters that broke the cap and read as noise.
 - [ ] Damaged or burning states are the same building in stages (catching, blaze, collapse), not a new building.
 
 ## Derived states
@@ -94,6 +99,8 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 - [ ] Effects sized to their object (a one-tile fire on a 2x2 house looks tiny) and at most about 1.5 tiles tall so they do not cover units.
 - [ ] Two layers: a lit layer (smoke, logs, dust, water: receives light) and a self-lit layer (flame, coals, spark cores); no baked glow pool on the ground once real lights exist.
 - [ ] No baked glow on the self-lit layer that washes out a light-coloured parent (a pale wall that loses its texture). Before tuning the runtime light, render it at a few strengths (for example 1.0, 0.6, 0.4): if the look barely changes, the cause is baked into the art; fix the layer, not the light.
+- [ ] The self-lit layer sits outside any darkening material or shader of its parent layer (a night shader on a margin layer darkened the glow too): give self-lit objects their own layer with no such material.
+- [ ] A small effect has enough pixels to differ between frames; when frames come out identical, enlarge the effect or cut the frame count (`compare_sheet.py --strip W` shows the twins).
 - [ ] Effect colour cap per frame (12 is a starting point) and a recorded orphan exception for sparks. Say which scope the cap means: per frame (`frame_width` or `frames` in the family's rule) or for the whole strip (no frame key; frames then share one cap, so a strip of varied frames needs a higher number). Mixing the two up either hides over-coloured frames or fails a clean strip.
 - [ ] Frames stay inside their cell: no opaque pixel cut by the frame edge, the same anchor in every frame (`compare_sheet.py --strip W` lays the frames side by side).
 - [ ] Light computed at art resolution (or a whole fraction of it), sampled at pixel centres, then scaled by a whole number; each pass has the right texture filter.

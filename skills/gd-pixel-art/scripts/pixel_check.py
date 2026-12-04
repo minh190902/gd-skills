@@ -48,7 +48,11 @@ image's ignore_boxes.
 --match-as PATH: match the rules as if every image sat at PATH (relative to the game root) instead
 of where it is; a PATH ending in "/" is a folder and each image keeps its file name. Use it for
 variants in a scratch folder, which no family pattern matches: without it they get the defaults.
+It needs a config: when none is found above the target (a scratch folder outside the game tree),
+pass --config, or the run stops with exit 2 instead of silently using the defaults.
 Every image's report names the rule that matched ("rule": its pattern, or null for the defaults).
+When the config has rules, images that matched none are counted ("unmatched" in --json, a "hint:"
+line in text); this does not change the exit code.
 
 Checks (problem = exit 1; note = exit 1 only with --strict):
   non-uniform-grid  problem  the image is not made of whole, equal pixels:
@@ -720,6 +724,10 @@ def main():
         cli = {"max_colors": a.max_colors, "frame_width": a.frame_width}
         boxes = [parse_box(b) for b in a.ignore_box or []]
         match_as = a.match_as.replace("\\", "/") if a.match_as else None
+        if match_as and not cfg_path:
+            raise BadInput(f"--match-as needs the game's config, and no docs/design/gd.config.json or "
+                           f"gd.config.json was found in {targets[0][0]} or the folders above it (a scratch folder "
+                           f"outside the game tree?): pass --config PATH")
         if a.max_colors is not None and a.max_colors < 1:
             raise BadInput("--max-colors must be at least 1")
         if a.frame_width is not None and a.frame_width < 1:
@@ -765,10 +773,11 @@ def main():
     n_prob = sum(len(r["problems"]) for r in results)
     n_note = sum(len(r["notes"]) for r in results)
     failed = bool(n_prob) or (a.strict and bool(n_note))
+    unmatched = sum(1 for r in results if r["rule"] is None) if cfg["rules"] else 0
     if a.json:
         print(json.dumps({"tool": "pixel_check", "config": str(cfg_path) if cfg_path else None,
-                          "images": results, "problems": n_prob, "notes": n_note, "ok": not failed},
-                         ensure_ascii=False, indent=2))
+                          "images": results, "problems": n_prob, "notes": n_note, "unmatched": unmatched,
+                          "ok": not failed}, ensure_ascii=False, indent=2))
     else:
         print(f"pixel_check · {len(results)} images" + (f" · config {cfg_path}" if cfg_path else " · no config"))
         for r in results:
@@ -788,6 +797,9 @@ def main():
             print(f"        {head}")
             for kind, it in items:
                 print(f"{kind:7} {r['path']} [{it['code']}] {it['message']}\n        fix: {it['fix']}")
+        if unmatched:
+            print(f"hint: {unmatched} of {len(results)} images matched no rule and use the defaults; for variants "
+                  f"in a scratch folder pass --match-as <family folder>/, for a family with no rule add one")
         print(f"{n_prob} problems · {n_note} notes")
     sys.exit(1 if failed else 0)
 

@@ -8,6 +8,7 @@ Each route ends at the same gate: the art sits on one whole-pixel grid, uses the
 - [3D render to pixel](#3d-render-to-pixel)
 - [AI image to pixel](#ai-image-to-pixel)
 - [Hybrids that worked](#hybrids-that-worked)
+- [Layered assets](#layered-assets)
 - [Licence chain and records](#licence-chain-and-records)
 - [Bake chain hygiene](#bake-chain-hygiene)
 
@@ -37,9 +38,11 @@ Where each route tends to land (verify for your game):
 3. Render passes, not a final image: an id pass (which material each pixel is), a shade pass (light amount), optionally a colour pass. Anti-aliasing off.
 4. Map to pixels: sample one value per art pixel (centre sample, not average), turn the shade into the material's 4 steps by percentile within each material (so every material uses its full ramp), then palette colours by id and step.
 5. Outline per the family rule, on the composed object.
-6. Fix render faults at the source, not by tuning thresholds: missing faces, inverted normals, a ground plane bleeding into the object, a white-blown helmet, gaps where parts meet. Check each object at x4.
+6. Fix render faults at the source, not by tuning thresholds: missing faces, inverted normals, a ground plane bleeding into the object, a white-blown helmet, gaps where parts meet. Check each object at x4. Stray dots, triangles or small rings in the middle of a flat area are usually a hidden block poking through the one that covers it (hair through a cap): find it before fixing pixels, and drop the hidden block when the cover encloses it rather than growing the cover.
 7. Thin details by code afterwards; hand-fix only what a rule cannot express, and keep the fix in the recipe.
 8. Animation: pose a rig, bake each frame through the same steps; bake the light per frame. Never rotate pre-baked pieces in the engine.
+- **Keep a minimal block kit** (sphere, cone, cylinder, ring, cut) and add a block type when the ones you have cannot make a new shape, instead of forcing it: thin rods built from chains of spheres took minutes per face, a six-sided cylinder took seconds.
+- **Tilt objects with a wide top surface seen at eye level** (a conical hat, a basket) by roughly 10-15 degrees so the top shows as an oval with a rim shadow, and cut structure into it (ridge, rings, ribs, knob): seen flat-on it collapses into a one-colour triangle.
 - Failure modes seen: 3D heads on small bodies (blurry, white), normal maps on small sprites (change a few pixels, make units dark and cold, add hundreds of colours at night), stylised primitives standing in for real models ("cone people", "lollipop trees").
 
 ## AI image to pixel
@@ -52,6 +55,7 @@ Where each route tends to land (verify for your game):
 7. **Clean up:** inner lines thinned to 1 px (models add heavy line work), stray light pixels removed, then the family's outline.
 8. **Layers** (parallax, a figure over a background) are cut by a mask from the layout, not by asking the model for each layer: a model asked for the near layer redraws the whole scene.
 9. Named characters are drawn separately and composited, so one face stays one face across scenes.
+10. **Describe period or niche objects by shape, not by name.** A model asked for an old garment or tool by its historical name often draws another object (a tall tiered hat for a low flat-topped cap). Describe the shape in words (flat top, low, closed over the hair knot) and check the result against a source before building on it; drop images that do not match.
 - Failure modes seen: lit from the wrong side, inner ink too thick, drift between expressions, invented objects, 16:9 output for a 2:1 frame (render at the model's ratio, then crop), style drift to another region's architecture when asked for a higher resolution.
 
 ## Hybrids that worked
@@ -60,6 +64,17 @@ Where each route tends to land (verify for your game):
 - 3D for shape + code for thin details: props and buildings with clean shafts and rails.
 - Code base face + AI as a feature source (eyes, beard shapes), placed into feature boxes: portraits with identity and a shared structure.
 - Owner-picked lighting in free colour at run time over palette-locked source art: the palette lock gates the source, not the lit capture.
+
+## Layered assets
+A base plus parts that vary (a face plus headwear and beard, a unit plus weapon and shield), assembled per variant.
+- **Split where the shape lives.** When the parts come from 3D blocks, split them at the block level and render the assembled object; split at the image level only for flat layers (a band, a soot overlay). Image-level parts drawn over a rendered base miss occlusion and light.
+- **Anchor each part to the outer surface of the layer right under it**, read from that layer's data (the hair volume, the bun), not to the skeleton or skull. Why: bases with fuller hair let hair show through a cap and pushed a headband inside the hair when parts followed the skull.
+- **A part that encloses another removes it** (a closed cap drops the bun inside), or the hidden block pokes through as stray dots (3D route, step 6).
+- **Surface details stay on the layer they lie on.** A seam, a stitch or a pattern drawn on the layer above gets outlined as a separate shape and shows a dark seam line; only parts that really sit on top go on a higher layer.
+- **Write the cover order** between hand-drawn line layers and parts (which hides which): a part that sags over the face was pasted over by a hand-drawn line layer drawn later.
+- **Count blocks per part before rendering.** A batch rename of parts dropped child blocks and showed only one render later; check the count against the job file first.
+- **Outline and check the composite**, not each layer: the outline pass, `pixel_check.py` and the family cap run on the assembled image (per-layer outlines double in thin gaps).
+- **Done means rebuilt exactly.** Before new variants, the layered pipeline rebuilds every already-approved asset pixel for pixel (the no-drift check in review-loop.md); only then do new parts ship.
 
 ## Licence chain and records
 - **Allowed sources for shipped art:** your own code, renders of your own or properly licensed 3D assets, hired work with a written licence, CC assets whose terms you meet, and AI output from models or APIs with commercial terms: open weights under Apache 2.0 or SDXL OpenRAIL++ (read the use restrictions), or a paid API whose written terms grant commercial use of the output. Prefer generally available model versions: preview versions often have different terms and no indemnity.
@@ -79,4 +94,6 @@ Where each route tends to land (verify for your game):
 - One source of truth per palette and per recipe; tools read it rather than keeping their own copy.
 - **Pin approved outputs.** Keep a list of approved files (path and hash); the chain's copy and declaration steps skip pinned files, or stop when a rerun would change one. Rerunning a whole chain silently replaced approved faces with fresh, unapproved ones.
 - **A candidate mode.** One command runs a candidate through the full chain into a scratch folder, so a sheet shows candidates as they would ship. Review and fix scripts write to their own output, never over the raw store.
+- **Paths are parameters.** The bake chain takes its output folder (`--out`) and the project's checkers take the files or folders to check, so a trial bake and a scratch variant go through the same code as the real art. Why: a chain with a fixed output folder could not bake a trial, and a checker that read only the art folder had to be patched by hand for every variant.
+- **Placement functions name their coordinate frame** (canvas or local to the object) in the name or docstring, and one placement is checked in a capture. Two functions in one library that silently took different frames put objects in the wrong place.
 - **Layer order decides the result.** A global pass (brighten, tint, a meadow light) also lifts whatever was drawn before it: draw raised objects after it, or give the pass a mask. Check the order whenever a layer is added.

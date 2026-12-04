@@ -2,6 +2,28 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.7.4] - 2026-12-04
+
+Fixes from a third round of real use of gd-pixel-art (ground and margin props, a layered portrait pipeline, agents run without a person at the keyboard): 44 friction-log entries merged into 31, sorted into 26 rule changes, 2 tool changes and 4 dropped.
+
+### Added
+- Layered and 3D portrait rules from a later round: surface details stay on their layer, write the cover order of hand-drawn lines and parts, count blocks per part before rendering, keep a minimal block kit, tilt wide-topped objects; eye rule: meaning must read at game size.
+- `compare_sheet.py --row-caption LABEL=TEXT` (repeatable, with `--cols` or `--strip`): a caption in any language under a row label, wrapped to the label column, which widens up to about 200 px; same TrueType font rules as `--caption`. `--json` rows carry `"caption"`.
+- `pixel_check.py`: when the config has rules, images that matched none are counted (`"unmatched"` in `--json`, a `hint:` line in text; the exit code does not change).
+- New reference `delegating.md`: the brief for another agent (decisions in force including rejections, where it may write, files that place assets, report first, friction log), non-interactive runs (one blocked command can end the run, no background tasks, scripts bypass file-write permissions, permission files built by code, exact command forms), shell hygiene (keep line endings, count characters not bytes), and reviewing what comes back.
+- New template `friction-log.md` (date, who, workflow step, what went wrong, how it was got past, proposed change).
+- Routes: a "Layered assets" section (split at the 3D block level, anchor each part to the layer under it, an enclosing part removes what it covers, outline and check the composite, done = approved assets rebuilt pixel for pixel); describe period or niche objects to an AI model by shape, not by name; stray dots in a flat render area are hidden geometry poking through; bake chains take `--out` and checkers take paths; placement functions name their coordinate frame.
+- Review loop: a "No-drift check" for a changed bake chain (where approved art differs from raw, compare inputs, rerun an old job to 0 changed pixels, a real scene is a baseline only when a rebake reproduces it); "same or different" decided by the diff numbers, never by eye on a scaled-down sheet; the capture must show the layer under review; non-engine images labelled as such; size checks next to a person; measure a metric at the stage it describes.
+- Eye rules: colours from the right project colour group; placement physically plausible; thin diagonals one shade step; the self-lit layer outside its parent's darkening material; small effects with identical frames are enlarged or get fewer frames.
+- SKILL.md: list decisions in force (approvals and rejections, parallel rounds) before drawing; trace a criticised pixel back from the shipped file; confirm a new object really shows in the capture; every shipped family has its own `pixel_art` rule; two new anti-patterns.
+
+### Changed
+- `pixel_check.py --match-as` with no config found above the target now stops with exit 2 and asks for `--config` (before, it silently used the defaults).
+
+### Not done
+- Dropped: an import cycle when a script runs as `__main__` (general Python); GIF timing (already in 0.7.3); a composite or freeze-frame tool (decided in 0.7.3: the project owns anchors and capture modes); circled digits missing from a font (`compare_sheet.py` already refuses missing glyphs).
+- The reported "pixel_check does not find the config in a nested worktree" could not be reproduced (the worktree has its config); the script now says when no config or no rule applied instead of guessing why.
+
 ## [0.7.3] - 2026-12-03
 
 Fixes from a second round of real use of gd-pixel-art (effect strips, AI portraits, ground variants, several agents in one project): 25 stumbles sorted into tool features, rule text, or dropped.

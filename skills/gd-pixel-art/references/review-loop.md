@@ -6,6 +6,7 @@ The owner decides what the game looks like. The agent's job is to make that deci
 - [Reviewing images](#reviewing-images)
 - [Comparison sheets](#comparison-sheets)
 - [In-engine captures](#in-engine-captures)
+- [No-drift check](#no-drift-check)
 - [Asking the owner](#asking-the-owner)
 - [Reading the answer](#reading-the-answer)
 - [Metrics in a review](#metrics-in-a-review)
@@ -18,7 +19,7 @@ Use this whenever images are judged: your own before showing them, someone else'
 
 **Procedure**
 1. **Sort the inputs.** For each asset, find the baseline: the version the owner marked approved or current, taken from the branch that ships (the real target branch; a local copy of it can be behind or ahead). If none is marked, ask, or treat the review as having no baseline. Group versions of the same asset together.
-2. **Diff every version pair.** `compare_sheet.py sheet.png baseline.png other.png --diff` (text or `--json`; both print the changed share and box). Read the changed share and the box first. Several assets with the same set of states: one grid, `--cols N --diff`, approved state first in each row. Review only inside the changed region; everything outside it is shared and cannot decide between the versions. 0 % changed means the versions are the same image: say so.
+2. **Diff every version pair.** `compare_sheet.py sheet.png baseline.png other.png --diff` (text or `--json`; both print the changed share and box). Read the changed share and the box first. Several assets with the same set of states: one grid, `--cols N --diff`, approved state first in each row. Review only inside the changed region; everything outside it is shared and cannot decide between the versions. 0 % changed means the versions are the same image: say so. Decide "same" or "different" by these numbers, never by reading a scaled-down sheet: a model looking at a 3-column sheet reported a different scarf and collar where 0 pixels differed.
 3. **Run the checker on every image.** `pixel_check.py` (with `--scale N` for captures at zoom N). Report causes before symptoms:
 
    | What you see | Likely cause | Check |
@@ -54,7 +55,7 @@ Verdict: ship <version> | fix <what> | ask
 - Do not mix many variables in one round: one built version plus a sheet of variations of one thing.
 - Under each letter, one plain line of what differs, plus measured numbers if they help (colour count, orphans per thousand, dark-pixel share), with how they were measured.
 - One sheet per question can carry everything: options, `--diff`, an approved sibling as `--ref` (shown, never diffed or counted) and engine capture crops as `--append` rows at x1.
-- Labels on the sheet are 1-4 characters of A-Z, 0-9 and `-` (the tool's bitmap font). The one-line difference per letter, in the owner's language, goes on the sheet with `--caption LABEL=TEXT` (a TrueType font that covers the language: `--font`) and in the message.
+- Labels on the sheet are 1-4 characters of A-Z, 0-9 and `-` (the tool's bitmap font). The one-line difference per letter, in the owner's language, goes on the sheet with `--caption LABEL=TEXT` (a TrueType font that covers the language: `--font`) and in the message. Row names in a grid or strip get the same with `--row-caption LABEL=TEXT`.
 - Say the zoom on the sheet when it differs by scene or board size at the same resolution: the owner judges size against what they will see.
 - An object small in a large capture: `--crop` to it before `--diff`, or the changed share is diluted below the near-twin threshold.
 - Assets x states (burn stages of three houses, open and closed doors of a set): `--cols N`, one asset per row, approved state first, `--keep-rows N` to prove the foot line did not move.
@@ -69,6 +70,16 @@ Verdict: ship <version> | fix <what> | ask
 - A diff of two captures is only meaningful when the frames match: animated effects pick a random frame per capture. The project needs a capture mode that freezes effects at a chosen frame (fixed seed, paused time); without one, diff the source art, not captures.
 - Captures carry UI text drawn at screen resolution: skip it with `pixel_check.py --ignore-box` (or `ignore_boxes` in the capture folder's rule) rather than loosening `max_bad_cells`.
 - Name the conditions: time of day, lights on or off, zoom.
+- Check that the capture shows what is under review: a capture mode that hides the HUD can also hide the margin, far layers or effects, and a layer shown only under some condition drops a new object without an error. Find the new object in the capture before judging it.
+- An image that is not a real engine capture (a hand composite because the engine could not run, a test scene without the baked margins) says so on the sheet (`--caption`) and in the message, or is cropped to the part that is real.
+- Size against people: capture the object next to a person (a unit placed by the project's debug or test hook), or put an approved person sprite on the sheet with `--ref`.
+
+## No-drift check
+Run it whenever the bake chain changes shape (layers split out, a step moved or refactored, a tool ported) and before new assets go through the changed chain.
+1. **Know where approved art differs from the raw source.** Diff each approved file against its raw render or original (`--diff`); write down where the differences sit (for example only inside the outline). Those are the hand or rule fixes the new chain must reproduce.
+2. **Compare the inputs, not only the outputs.** Compare the new chain's inputs (block or layout data, settings) with those recorded for the approved job.
+3. **Rerun an old job.** Render or bake one already-approved asset through the new chain: it must match the approved file with 0 changed pixels (hash or `--diff`). Any change is drift to fix first.
+4. **A real scene is a baseline only when a rebake reproduces it.** Rebake the committed scene and diff it against the committed file first; a rebake drifted by about 12 % because later layers had never been baked in. When it does not match, bake both "before" and "after" from a scratch copy of the scene (same layout, new id) and compare those.
 
 ## Asking the owner
 - Plain language: describe what the owner sees ("the roof is darker and the grass strip is gone"), never an internal code (`v3b`, "outline H", rule numbers, a file name) without that description. Owners stopped reviews to ask what codes meant.
@@ -91,6 +102,7 @@ Verdict: ship <version> | fix <what> | ask
 - Set orphan and colour ceilings at the measured value of the approved asset + 1: they catch regressions, they do not certify quality.
 - When an approved asset fails a metric, keep the failure visible and decide it with the owner. Do not tune the checker silently, and never deform approved art to pass: change the world around it or change the rule with a recorded reason.
 - State measurement conditions: a night darkness share measured with fires lit and without differed by 8 points.
+- Measure a metric at the stage it describes. An outline or voice metric measured on the final image, after the ground-contact step darkened the base, failed wide flat objects (banks, low roofs) whose long base dominates: measure before that step or skip the base rows, and record which.
 
 ## Stop rule
 Exploration ends when it stops paying.
@@ -100,6 +112,7 @@ Exploration ends when it stops paying.
 - Time-box each round before starting it, and cap retries of a failing step (for example 3) before escalating to the owner with what was tried.
 
 ## Delegated work
+The brief, permissions in non-interactive runs, shell hygiene and the review of what comes back: [delegating.md](delegating.md).
 - Work given to another agent or tool is visible to the owner: what was delegated, to what, and the result as files, not only a summary.
 - The delegating agent reviews the result itself before showing it.
 - Art made on a separate branch or in a parallel session ends with a hand-off note (decisions, files, caveats) and is merged on the owner's word.

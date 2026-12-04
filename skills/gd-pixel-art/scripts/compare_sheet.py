@@ -5,8 +5,10 @@
                              [--min-diff PCT] [--diff] [--keep-rows N] [--ref IMG[:LABEL]]...
                              [--append IMG[:LABEL]]... [--caption LABEL=TEXT]... [--font FILE.ttf]
                              [--crop X0,Y0,X1,Y1] [--json] [--strict]
-  python -I compare_sheet.py OUT.png IMG [IMG ...] --cols N [--row-labels R1,R2] [--zoom Z] [...]
-  python -I compare_sheet.py OUT.png STRIP [STRIP ...] --strip FRAME_W [--row-labels R1,R2] [--zoom Z] [...]
+  python -I compare_sheet.py OUT.png IMG [IMG ...] --cols N [--row-labels R1,R2] [--row-caption R1=TEXT]...
+                             [--zoom Z] [...]
+  python -I compare_sheet.py OUT.png STRIP [STRIP ...] --strip FRAME_W [--row-labels R1,R2]
+                             [--row-caption R1=TEXT]... [--zoom Z] [...]
 
 OUT.png is the sheet to write (its folder must exist; keep review sheets in a git-ignored scratch
 folder). Three layouts:
@@ -41,13 +43,18 @@ Captions are drawn with a TrueType font: --font FILE (a .ttf or .ttc with TrueTy
 .otf is not read). Without --font the script tries a few common system fonts and says so when none is
 found. A character the font has no glyph for is an error (exit 2): pick a font that covers the language.
 
+--row-caption LABEL=TEXT (repeatable, with --cols or --strip): the same for a row: a caption in any
+language drawn under that row's label at the left edge (LABEL is a --row-labels entry or a default
+row label), wrapped to the label column, which widens up to about 200 px to fit it. Same font rules.
+
 --crop X0,Y0,X1,Y1: cut every compared image (not --ref or --append) to this box of its pixels
 (inclusive) before anything else, so --diff shares, near-twin checks and --keep-rows are measured on
 the object, not diluted by a large capture around it. Not with --strip.
 
 In every layout images sit on the row's bottom line (feet on one ground line) and are centred in their
 column. Labels are 1-4 characters from A-Z, 0-9 and "-" (lower case is raised): the font is a built-in
-bitmap. Anything longer, or in the owner's language, goes in a --caption.
+bitmap. Anything longer, or in the owner's language, goes in a --caption (columns) or a --row-caption
+(rows of a grid or strip).
 --json gives the sheet's layout: each column's x range and each row's y range in sheet pixels, so a
 reviewer can crop one cell.
 Transparent and semi-transparent pixels are blended over the background colour (--bg, default 808080,
@@ -104,6 +111,8 @@ LETTER_SCALE = 8          # 5x7 glyph -> 40x56 px letters
 ZOOM_SCALE = 3            # row labels "x2"
 CAPTION_PX = 20           # caption font size (em) in sheet pixels
 CAPTION_MAX_W = 260       # a column widens up to this to fit a caption, then the caption wraps
+ROW_CAPTION_MAX_W = 200   # the row label column widens up to this to fit a row caption, then it wraps
+ROW_CAPTION_GAP = 4       # between a row label and its caption
 SUPERSAMPLE = 4           # caption rasterizer: 4x4 samples per pixel
 FONT_GUESSES = ["{windir}/Fonts/arial.ttf", "{windir}/Fonts/segoeui.ttf", "{windir}/Fonts/tahoma.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
@@ -486,7 +495,8 @@ def parse_labels(s, n, default=lambda k: chr(ord("A") + k), flag="--labels"):
     for lab in labels:
         if not lab or len(lab) > 4 or any(c not in FONT for c in lab):
             raise BadInput(f"label {lab!r}: use 1-4 characters from A-Z, 0-9 and '-' (the sheet's bitmap font); "
-                           f"write longer captions, or captions in another language, in the message to the owner")
+                           f"put longer text, or text in another language, in a --caption (columns) or "
+                           f"--row-caption (rows), and in the message to the owner")
     return labels
 
 
@@ -593,12 +603,20 @@ def bottom_rows_change(base, img, n):
     return y0, changed, ([x0, by0, x1, y1] if changed else None)
 
 
-def build(out, sheet_rows, col_labels, bg, appended=(), captions=None, font=None):
+def build(out, sheet_rows, col_labels, bg, appended=(), captions=None, font=None, row_captions=None):
     """sheet_rows: (row label, zoom, one image or None per column); col_labels go under the columns;
-    appended: (label, image) rows under the column labels, at x1; captions: text or None per column.
+    appended: (label, image) rows under the column labels, at x1; captions: text or None per column;
+    row_captions: text or None per sheet row, drawn under the row label.
     Returns (w, h, layout) with each column's x range and each row's y range in sheet pixels."""
     ink = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 127 else (238, 238, 238)
     label_w = max(text_size(name, ZOOM_SCALE)[0] for name in [r[0] for r in sheet_rows] + [n for n, _ in appended])
+    row_captions = row_captions or [None] * len(sheet_rows)
+    for cap in row_captions:
+        if cap:
+            widest = max(font.width(word) for word in cap.split())
+            label_w = max(label_w, min(font.width(cap), max(ROW_CAPTION_MAX_W, widest)))
+    row_cap_lines = [font.wrap(cap, label_w) if cap else [] for cap in row_captions]
+    label_text_w = label_w
     label_w += GAP
     col_w = [text_size(lab, LETTER_SCALE)[0] for lab in col_labels]
     for _, z, imgs in sheet_rows:
@@ -612,7 +630,12 @@ def build(out, sheet_rows, col_labels, bg, appended=(), captions=None, font=None
             col_w[j] = max(col_w[j], min(font.width(cap), max(CAPTION_MAX_W, widest)))
     cap_lines = [font.wrap(cap, cw) if cap else [] for cap, cw in zip(captions, col_w)]
     cap_h = max(len(lines) for lines in cap_lines) * font.line_h if any(cap_lines) else 0
-    row_h = [max([img[1] * z for img in imgs if img] or [0]) for _, z, imgs in sheet_rows]
+    row_h = []
+    for (name, z, imgs), lines in zip(sheet_rows, row_cap_lines):
+        rh = max([img[1] * z for img in imgs if img] or [0])
+        if lines:
+            rh = max(rh, text_size(name, ZOOM_SCALE)[1] + ROW_CAPTION_GAP + len(lines) * font.line_h)
+        row_h.append(rh)
     w = MARGIN + label_w + sum(col_w) + GAP * (len(col_labels) - 1) + MARGIN
     h = MARGIN + sum(row_h) + GAP * len(sheet_rows) + 7 * LETTER_SCALE + MARGIN + (GAP // 2 + cap_h if cap_h else 0)
     for _, img in appended:
@@ -627,9 +650,14 @@ def build(out, sheet_rows, col_labels, bg, appended=(), captions=None, font=None
         layout["columns"].append({"label": lab, "x": [x, x + cw - 1]})
         x += cw + GAP
     y = MARGIN
-    for (name, z, imgs), rh in zip(sheet_rows, row_h):
+    for (name, z, imgs), rh, lines in zip(sheet_rows, row_h, row_cap_lines):
         _, th = text_size(name, ZOOM_SCALE)
-        cv.text(MARGIN, y + max(0, (rh - th) // 2), name, ZOOM_SCALE, ink)
+        block = th + (ROW_CAPTION_GAP + len(lines) * font.line_h if lines else 0)
+        ty = y + max(0, (rh - block) // 2)
+        cv.text(MARGIN, ty, name, ZOOM_SCALE, ink)
+        for n, line in enumerate(lines):
+            _, cov = font.raster(line)
+            cv.coverage(MARGIN, ty + th + ROW_CAPTION_GAP + n * font.line_h, [r[:label_text_w] for r in cov], ink)
         layout["rows"].append({"label": name, "zoom": z, "y": [y, y + rh - 1]})
         x = MARGIN + label_w
         for img, cw in zip(imgs, col_w):
@@ -679,26 +707,32 @@ def crop(img, box, path):
     return x1 - x0 + 1, y1 - y0 + 1, [row[x0:x1 + 1] for row in img[2][y0:y1 + 1]]
 
 
-def parse_captions(values, known, font_path):
-    """--caption LABEL=TEXT values -> ({label: text}, font) or ({}, None)."""
+def parse_captions(values, known, flag="--caption", what="column"):
+    """LABEL=TEXT values -> {label: text}."""
     caps = {}
     for v in values or []:
         lab, sep, text = v.partition("=")
         lab, text = lab.strip().upper(), unicodedata.normalize("NFC", text.strip())
         if not sep or not text:
-            raise BadInput(f"--caption must be LABEL=TEXT, got {v!r}")
+            raise BadInput(f"{flag} must be LABEL=TEXT, got {v!r}")
         if lab not in known:
-            raise BadInput(f"--caption {lab}: no column has that label (columns: {', '.join(known)})")
+            raise BadInput(f"{flag} {lab}: no {what} has that label ({what}s: {', '.join(known)})")
         if lab in caps:
-            raise BadInput(f"--caption {lab} is given twice")
+            raise BadInput(f"{flag} {lab} is given twice")
         caps[lab] = text
-    if not caps:
-        return {}, None
+    return caps
+
+
+def caption_font(groups, font_path):
+    """The font for every caption group ({label: text} dicts), checked and fitted; None when no captions."""
+    if not any(groups):
+        return None
     font = load_font(font_path)
-    for lab, text in caps.items():
-        font.check(text, lab)
-    font.fit(caps.values())
-    return caps, font
+    for caps in groups:
+        for lab, text in caps.items():
+            font.check(text, lab)
+    font.fit([text for caps in groups for text in caps.values()])
+    return font
 
 
 def tagged(values, prefix):
@@ -747,6 +781,8 @@ def main():
     ap.add_argument("--caption", action="append", metavar="LABEL=TEXT",
                     help="a caption in any language under that column (repeatable); drawn with --font")
     ap.add_argument("--font", type=Path, metavar="FILE", help="TrueType font for captions (.ttf or .ttc)")
+    ap.add_argument("--row-caption", action="append", metavar="LABEL=TEXT",
+                    help="a caption in any language under that row's label, with --cols or --strip (repeatable)")
     ap.add_argument("--crop", metavar="X0,Y0,X1,Y1",
                     help="cut every compared image to this box (inclusive) before diffing and checking")
     ap.add_argument("--json", action="store_true")
@@ -763,6 +799,8 @@ def main():
             raise BadInput("use --cols or --strip, not both")
         if a.row_labels is not None and mode == "options":
             raise BadInput("--row-labels needs --cols or --strip")
+        if a.row_caption and mode == "options":
+            raise BadInput("--row-caption needs --cols or --strip (option rows are zooms)")
         if a.cols is not None and a.cols < 1 or a.strip is not None and a.strip < 1:
             raise BadInput("--cols and --strip must be at least 1")
         if a.keep_rows is not None and a.keep_rows < 1:
@@ -877,6 +915,12 @@ def main():
                                    "redraw only above them, or lower --keep-rows if the owner wants the base changed"})
             diff_rows.append(drow)
         z, ref_imgs, no_refs = max(zooms), [r[2] for r in refs], [None] * len(refs)
+        col_labels = labels + [r[1] for r in refs]
+        caps = parse_captions(a.caption, col_labels)
+        row_caps = parse_captions(a.row_caption, [lab for lab in row_labels if lab is not None], "--row-caption",
+                                  "row")
+        font = caption_font([caps, row_caps], a.font)
+        sheet_row_caps = []
         if mode == "options":
             sheet_rows = [(f"x{zz}", zz, [c[0] for c in cells[0]] + ref_imgs) for zz in zooms]
             if a.diff:
@@ -885,12 +929,12 @@ def main():
             sheet_rows = []
             for i, row in enumerate(cells):
                 sheet_rows.append((row_labels[i], z, [c[0] if c else None for c in row] + (no_refs if i else ref_imgs)))
+                sheet_row_caps.append(row_caps.get(row_labels[i]))
                 if a.diff:
                     sheet_rows.append(("DIFF", z, diff_rows[i] + no_refs))
-        col_labels = labels + [r[1] for r in refs]
-        caps, font = parse_captions(a.caption, col_labels, a.font)
+                    sheet_row_caps.append(None)
         w, h, layout = build(a.out, sheet_rows, col_labels, bg, [(lab, img) for _, lab, img in appended],
-                             [caps.get(lab) for lab in col_labels], font)
+                             [caps.get(lab) for lab in col_labels], font, sheet_row_caps or None)
     except BadInput as e:
         if a.json:
             print(json.dumps({"tool": "compare_sheet", "error": str(e)}, ensure_ascii=False))
@@ -909,10 +953,11 @@ def main():
         for col in rep["columns"]:
             if col["label"] in caps:
                 col["caption"] = caps[col["label"]]
-            rep["rows"] = [{"label": rl, "cells": [None if c is None else {"label": lab, "path": str(c[1]),
-                                                                           "size": list(c[0][:2]),
-                                                                           **({"frame": c[2]} if c[2] else {})}
-                                                   for lab, c in zip(labels, row)]}
+            rep["rows"] = [dict({"label": rl, "cells": [None if c is None else {"label": lab, "path": str(c[1]),
+                                                                                 "size": list(c[0][:2]),
+                                                                                 **({"frame": c[2]} if c[2] else {})}
+                                                         for lab, c in zip(labels, row)]},
+                                **({"caption": row_caps[rl]} if rl in row_caps else {}))
                            for rl, row in zip(row_labels, cells)]
         rep["refs"] = [dict({"label": lab, "path": str(p), "size": list(img[:2])},
                             **({"caption": caps[lab]} if lab in caps else {})) for p, lab, img in refs]
