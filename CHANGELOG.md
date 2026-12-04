@@ -4,14 +4,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per 
 
 ## [0.8.2] - 2026-12-04
 
-Fixes from a fifth round of real use of gd-pixel-art (layered portraits with worn items, five agents working in parallel branches): 8 friction-log entries, sorted into 8 rule changes and 1 tool change, none dropped.
+Fixes from a fifth and sixth round of real use of gd-pixel-art (layered portraits with worn items and outer clothing, five agents working in parallel branches): 12 friction-log entries, sorted into 12 rule changes and 1 tool change, none dropped.
 
 ### Added
 - `pixel_check.py`: `background_colors` (in `pixel_art` and its rules) and `--background-color RRGGBB` (repeatable): the colours the art is shown on. A new note `background-inside` counts opaque pixels of such a colour that the background around the figure does not reach (transparent pixels and background-coloured pixels joined to the image border count as background), with the first location and the box in image pixels; `"background_inside"` and `"background_inside_box"` in `--json`. Why: a shade step that reused the background colour to save a palette slot read as a hole.
 - `pixel_check.py`: keys starting with `_` in `pixel_art` and in each rule are notes for people (why a cap was set) and are skipped; before, they stopped the run as unknown keys.
 - Eye rules, every family: no shade step equal to the background; a band under 3 px is all edge (an edge-softening pass recolours it); stains and splashes as a few offset blots, not an even noise pattern (it lines up into a cross).
-- Eye rules, portraits: a long thin line parallel to the outline within 2 px reads as a second outline.
-- Routes, layered assets: things that lie flat on a surface (bandage, scar, soot, tattoo) are cut from a shell of that surface, with the skin's darkest step at the edge instead of ink; know the id pass's code limit and widen it before the last code is taken.
+- Eye rules, portraits: a long thin line parallel to the outline within 2 px reads as a second outline; portrait colours stay off the board's faction colours (step down, check both screens side by side); soft items around the neck wider than the neck, with an uneven edge and a liner under them; rank and status read from layers and repeated details, not from one larger colour area.
+- Eye rules, every family: one or two inked specks of another colour inside a part are usually a lower layer showing through a gap.
+- Routes, layered assets: things that lie flat on a surface (bandage, scar, soot, tattoo) are cut from a shell of that surface, with the skin's darkest step at the edge instead of ink; know the id pass's code limit and widen it before the last code is taken; cover a lower layer that shows through a gap between stacked blocks with a block of the upper part's own code (an island of one or two pixels of another part, found from the id pass).
 - Routes, bake chain hygiene: notes in registry files go under `_` keys that every reader skips.
 - Delegating: name the shared registry files other agents edit in parallel (new keys at the end, no reordering, or one file per family); the report lists only the task's files; the person merging stages only the task's folders.
 
@@ -20,6 +21,7 @@ Fixes from a fifth round of real use of gd-pixel-art (layered portraits with wor
 
 ### Not done
 - `background-inside` matches exact colours only and knows no background by itself: a family without `background_colors` gets no note. A shade close to (not equal to) the background is left to the eye.
+- No generic check for small islands of another part: without the project's id pass, `pixel_check.py` cannot tell a specked lower layer from an eye highlight or a spark (1-px specks already count toward the `orphans` note). The rule asks the project's checker to find them from its id pass.
 - gd-shaders unchanged: no entry touched shaders.
 
 ## [0.8.1] - 2026-12-04

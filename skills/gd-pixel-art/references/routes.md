@@ -76,6 +76,7 @@ A base plus parts that vary (a face plus headwear and beard, a unit plus weapon 
 - **Write the cover order** between hand-drawn line layers and parts (which hides which): a part that sags over the face was pasted over by a hand-drawn line layer drawn later.
 - **Count blocks per part before rendering.** A batch rename of parts dropped child blocks and showed only one render later; check the count against the job file first.
 - **Know the id pass's limit.** A colour-coded id pass has a fixed number of part codes (one kit had 26). Count the codes in use, say how many are left before planning new parts, and widen the code set before the last one is taken, not when a new part has none.
+- **Cover what shows through a gap.** Stacked blocks (a ring of spheres over a collar) leave gaps where the layer below shows as specks with their own outline. Cover the exact path of that lower layer with a block of the upper part's own code (a tube under the ring), rather than growing the upper blocks. With an id pass, an island of one or two pixels of another part enclosed inside one part is almost always this, and the project's checker can find it from the id pass.
 - **Outline and check the composite**, not each layer: the outline pass, `pixel_check.py` and the family cap run on the assembled image (per-layer outlines double in thin gaps).
 - **Done means rebuilt exactly.** Before new variants, the layered pipeline rebuilds every already-approved asset pixel for pixel (the no-drift check in review-loop.md); only then do new parts ship.
 

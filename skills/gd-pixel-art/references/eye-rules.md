@@ -26,7 +26,7 @@ Each rule is a check the owner applied by eye, with a short reason. Walk the lis
 - [ ] **Meaning reads at game size.** An object that is historically right but that players do not recognise is wrong (a period mourning band of rope read as a metal ring; a plain white cloth band read at once). When history and the eye disagree, follow the eye and record the gap.
 - [ ] **Colours from the right group.** A colour taken from the shared palette can still break the project's own colour-group rules (ground colours only from ground ramps): run the project's checker right after choosing colours, before drawing.
 - [ ] **Placed where it can physically be.** Not over a tree canopy, a river or a road it does not belong on; check the placement in the composite capture.
-- [ ] **No stray marks in flat areas of a render:** dots, triangles or rings in the middle of a flat surface are usually hidden geometry poking through (routes.md, 3D step 6), not a pixel problem.
+- [ ] **No stray marks in flat areas of a render:** dots, triangles or rings in the middle of a flat surface are usually hidden geometry poking through (routes.md, 3D step 6), not a pixel problem. One or two inked specks of another colour inside a part are usually a lower layer showing through a gap between stacked blocks (routes.md, Layered assets).
 - [ ] **No shade step equal to the background.** A shade that reuses the colour the art is shown on (the board ground, a portrait's frame fill) to save a palette slot reads as a hole in the figure. Give it its own colour; `pixel_check.py` notes it (`background-inside`) once the family's `background_colors` are set.
 - [ ] **A band under 3 px is all edge.** A strap or band 2 px wide has no inside, so an edge-softening pass recolours all of it (a dark strap on skin read as a wrinkle). Make it 3 px, or keep the ink line on a dark band.
 - [ ] **Stains and splashes as a few offset blots,** not an even noise pattern: even noise on a small area lines up into a cross or a grid (a stain came out as a red cross).
@@ -96,6 +96,9 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 - [ ] Beard and hair stay shapes, not rectangles; check after every structural change.
 - [ ] 2-px ink outline keeps the silhouette against any background; a 1-px colour outline lost it.
 - [ ] No long thin line running parallel to the outline within 2 px (a chin strap along the cheek, a rim along the jaw): it reads as a second outline. Drop it, or keep only the part away from the outline (under the chin).
+- [ ] Portrait colours stay off the board's faction colours: a bright clothing colour close to a faction's colour on the board reads as that faction. Step it down (a deeper step of the ramp) and check the portrait and the board side by side.
+- [ ] Soft items around the neck (scarf, fur collar) are wider than the neck, with an uneven edge (alternating large and small bumps) and a liner under them that fills the gap: a thin ring blurs into a grey patch with white specks at 64 px.
+- [ ] Rank and status read from the number of layers and repeated details (several collar layers showing, a row of stitch dots along an edge, a standing collar behind the neck), not from the size of one colour area: a single wide trim did not read as rank.
 
 ## Effects and lighting
 - [ ] No placeholder primitives: nested triangles for fire, round blobs for smoke, a 4-point star in a circle for a hit spark.
