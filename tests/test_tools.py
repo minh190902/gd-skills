@@ -1096,6 +1096,22 @@ class PixelCheckTest(unittest.TestCase):
             (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"max_colour": 5}}), encoding="utf-8")
             self.assertEqual(run_rc(PIXEL_CHECK, root / "ok.png")[0], 2)                # unknown key
 
+    def test_misplaced_config_key_is_named_not_ignored(self):
+        # A key valid only at the top level, written inside a rule, must stop the run, not vanish.
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "ok.png", self.sprite)
+            for rule, key in (({"match": "*", "exclude": ["*raw/*"]}, "pixel_art.rules[0].exclude"),
+                              ({"match": "*", "rules": []}, "pixel_art.rules[0].rules"),
+                              ({"match": "*", "params": {"max_colors": 4}}, "pixel_art.rules[0].params")):
+                (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"rules": [rule]}}), encoding="utf-8")
+                code, out = run_rc(PIXEL_CHECK, root / "ok.png", "--json")
+                self.assertEqual(code, 2, rule)
+                self.assertIn(f"unknown key {key}", json.loads(out)["error"], rule)
+            (root / "gd.config.json").write_text(json.dumps({"pixel_art": {
+                "_note": "kept", "rules": [{"match": "*", "max_colors": 50, "_why": "kept"}]}}), encoding="utf-8")
+            self.assertEqual(run_rc(PIXEL_CHECK, root / "ok.png")[0], 0)                # valid config unchanged
+
     def test_several_targets_give_one_merged_report(self):
         code, rep = self.check(self.dir / "clean.png", self.dir / "x3.png", self.dir / "clean.png")
         self.assertEqual(code, 0, rep)

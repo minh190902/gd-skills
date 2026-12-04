@@ -2,6 +2,25 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.3] - 2026-12-04
+
+Fixes from a seventh round of real use of gd-pixel-art (wounds and loose hair on layered portraits, an agent CLI working while quota ran low): 10 friction-log entries, sorted into 10 rule changes and 1 new test, no tool change, none dropped.
+
+### Added
+- Routes, layered assets: marks that only recolour a surface (scar, scratch, bruise, soot, tattoo) are a 2D layer drawn after the outline pass and placed from the face's landmarks; the cut-from-the-surface shell is now only for things with thickness (bandage, gauze, patch). Blocks of one ring or cluster overlap by at least 1 px (a 1-px gap becomes a lone ink dot). Passes after assembly see the parts: a size-based cleanup runs before the parts cut the area or takes their mask; a jagged-edge pass leaves out features on that edge (a bun turned into a flame tip). Temporary overlays (wound, dirt, blush) have a fallback with no new colour, picked by the tool when the cap would be exceeded.
+- Eye rules, portraits: wounds from the skin's own steps plus at most one core colour, with a mottled edge and an offset lobe; solid red lines read as a symbol and a one-colour bruise as a sticker; a dark wine-red core reads as a bruise, a dark purple one as a hole.
+- Eye rules, every family: the 3-px band rule also covers an upper layer whose every pixel next to the layer below gets inked (a lock of hair over skin needs 3 px or more).
+- Routes, bake chain hygiene: every reader of a registry or job file stops on an unknown key (other than `_` notes) with the file, the key's path and the known keys; a key written one level too high was silently ignored.
+- Delegating: a bake script merges its own entries into a shared registry, never rewrites the whole file (a rewrite deleted another task's entries); inline code with nested quotes is the usual blocked command, so the brief asks for script files run one at a time; detect quota by the tool's exact error status, not by searching the output for "quota" or "429"; expect a short and a weekly limit; resume cut-off work with a continuation brief (done, left, state files, no re-reading).
+- Tests: `pixel_check.py` stops (exit 2) on a key placed in a rule that only the top level takes (`exclude`, `rules`) or nested under a made-up object, naming its path; a valid config with `_` notes still passes.
+
+### Changed
+- Routes, layered assets: scar, soot and tattoo moved from the shell rule to the new 2D-layer rule.
+
+### Not done
+- `pixel_check.py` unchanged: it already stops on unknown keys in `pixel_art` and its rules (since 0.7.0), which is stricter than the warning asked for; the new test pins that. A project's own registries and job files need their own key check; the rule says so.
+- No check for wound colours or lock widths: they need the project's layer data. gd-shaders unchanged: no entry touched shaders.
+
 ## [0.8.2] - 2026-12-04
 
 Fixes from a fifth and sixth round of real use of gd-pixel-art (layered portraits with worn items and outer clothing, five agents working in parallel branches): 12 friction-log entries, sorted into 12 rule changes and 1 tool change, none dropped.
