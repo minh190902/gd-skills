@@ -1,6 +1,6 @@
 ---
 name: gd-originality
-description: Stops the first, most average pick in creative game work and keeps the game's own off-default moves from turning into habits. Names the genre or setting default before choosing, separates player-facing conventions (keep) from identity defaults (move away), and keeps a per-game log (ORIGINALITY.md) of known defaults and past moves, checked by moves_log.py. Use when a creative choice is left open to the agent — hook, mechanic twist, story beat, quest, obstacle or enemy, character, names, setting detail, item, art direction, asset subject, UI look, game text — when filling a genre's list of defaults, or when the user says "generic", "boring", "seen it before", "cliche", "too safe", "feels like every other X game", "how do we stand out" (in any language). Not for code identifiers, bug fixes, choices already recorded in DECISIONS.md, or the conventions players need to read the game.
+description: Stops the first, most average pick in creative game work. Names the genre or setting default, keeps player-facing conventions, moves identity defaults away for a reason from this game, and logs moves in ORIGINALITY.md with moves_log.py so escapes do not turn into habits. Use when a creative choice is left open to the agent (hook, mechanic twist, story beat, quest, enemy, character, names, setting detail, item, art direction, asset subject, UI look, game text) or the user says generic, cliche, too safe, seen it before, how do we stand out (any language). Not for code names, bug fixes, choices already in DECISIONS.md, or conventions players need.
 ---
 
 # GD Originality — move away from the default, for a reason from this game
@@ -10,8 +10,8 @@ The first idea that comes to mind is the average of the games already made. It f
 Originality is not the goal by itself. A strange choice with no reason is as empty as a safe one. The goal is a choice that **could only belong to this game**.
 
 ## Sources of truth (read first)
-- The game's design dir (convention in `gd-core`): `PROJECT.md` (pillars, fantasy, setting, audience), `DECISIONS.md` (settled choices), the art bible or style rules if the project has them.
-- `ORIGINALITY.md` in the design dir: the genre and setting **defaults** to avoid and the **moves** already used.
+- The game's design dir (convention in `gd-core`): `PROJECT.md` (pillars, fantasy, setting, audience), the art bible or style rules if the project has them, and `DECISIONS.md` (settled choices) read index first: the index table, then only the entries on the layer you are choosing in.
+- `ORIGINALITY.md` in the design dir: the genre and setting **defaults** to avoid and the **moves** already used. Read it through `moves_log.py list --kind K` (and `--only tags`), not by loading the file: the log only grows.
 - **The project's standing rules and pillars win** (CLAUDE.md, AGENTS.md, style guides, DECISIONS.md, PROJECT.md pillars). They are not defaults to escape, even when they look familiar: if a rule fixes the palette, the tone, the format or the content, follow it and use this skill only for what is still open. A thing a rule *forbids* is not a default either; it stays forbidden (see Workflow B).
 
 ## Tool: the originality log
@@ -24,9 +24,8 @@ python -I <skill_dir>/scripts/moves_log.py <target> add --kind twist --move "tex
 python -I <skill_dir>/scripts/moves_log.py <target> default --kind mechanic --move "text #tag"
 python -I <skill_dir>/scripts/moves_log.py <target> remove --line 12 --match "words"  # strike one entry (line from list)
 ```
-- `init`, `add` and `default` create the log from [templates/ORIGINALITY.md](templates/ORIGINALITY.md) when it is missing (in `docs/design/` if the game has one). The script refuses to write into a file that has neither section heading, so it never edits PROJECT.md by mistake. Headings and bullets inside comments or code fences are ignored.
+- `init`, `add` and `default` create the log from [templates/ORIGINALITY.md](templates/ORIGINALITY.md) when it is missing. Headings in another language, the "banned:" prefix, threshold, window and stopwords: [references/log-config.md](references/log-config.md).
 - `check` exits 1 when the candidate looks like a listed default or one of the last `window` moves (default 8). Older look-alikes, a run of moves on one layer, a theme every recent move leans on, and tags new to the log are notes; `--strict` makes notes fail too. `add` refuses a move that matches a banned default (exit 1, nothing written). Line numbers shift after every write, so pass `--match` to `remove`. Every command takes `--json`; exit 2 means a missing log or bad input, never a match.
-- Settings (headings and the "banned:" prefix in another language, threshold, window, extra stopwords) live in the `originality` object of `docs/design/gd.config.json`, next to the log (a `gd.config.json` at the game root is read when the design dir has none); the script's docstring lists them. Set the headings before `init`; to translate the headings of an existing log, rename them in the file by hand and in the config together.
 
 ### Tags carry the matching
 Word matching only catches near-paraphrases. Tags are what make the check work, so they follow one rule: **a tag names the trope or mechanism, the reusable category a player would recognize** (`#betrayal`, `#inheritance`, `#gift-meter`, `#countdown`, `#tourist-landmark`). Not the content (`#grandpas-farm`), not a theme every entry shares (`#moon`), not the format (`#note`), not the layer (`#ui`: that is the kind field).
@@ -41,8 +40,8 @@ In practice the tags do most of the catching: the check is only as good as your 
 ## When not to use
 - Whether the idea belongs in the game at all (blast radius, pillars, scope) → `gd-design-review`; this skill only shapes the idea once it is in.
 - Choice and consequence structure, flag payoffs → `gd-narrative-design`; use this skill for the content of each beat.
-- Studying what competitors do → `gd-game-analysis`; then copy their signature moves into the Defaults section here.
-- The store page hook and capsule → `gd-go-to-market` ("genre first, then the twist"); use this skill only for the twist line.
+- Studying what competitors do → `/gd-game-analysis`; then copy their signature moves into the Defaults section here.
+- The store page hook and capsule → `/gd-go-to-market` ("genre first, then the twist"); use this skill only for the twist line.
 - A screen that is hard to use → `gd-ux-audit`. Usability beats novelty.
 - Numbers (costs, damage, curves) → `gd-economy-balance`.
 
@@ -78,14 +77,14 @@ When the context is thin — no design dir, or a design dir that leaves open wha
 
 Do this once per game, at Concept or when the log is empty, then add to it as reference games are studied.
 1. Write the genre, sub-genre and setting in one line each.
-2. For each layer in [references/game-defaults.md](references/game-defaults.md), list what a player of *this* genre and setting has already seen many times. Start from that reference, then add what is specific: the setting's tourist list, the reference games' signature moves (`gd-game-analysis`), and the moves the team itself repeats.
+2. For each layer in [references/game-defaults.md](references/game-defaults.md), list what a player of *this* genre and setting has already seen many times. Start from that reference, then add what is specific: the setting's tourist list, the reference games' signature moves (`/gd-game-analysis`), and the moves the team itself repeats.
 3. Add each with `default`, tagged by trope, reusing tags across entries (the reference suggests tags). Aim for 15–40 entries; more is noise.
 4. Ask the user to strike entries the game deliberately keeps (they are part of the pitch): record those in DECISIONS.md and `remove` them. With no user available, list your proposed strikes instead of removing.
 5. Things the project's rules forbid can be listed too, so `check` catches them: start the text with "banned:" and name the rule ("banned: jump scares (rule: no jump scares)"). For a log in another language, set the prefix in `banned_prefixes` (e.g. `["금지:"]`). A hit on one is never kept "with a reason", and `add` refuses it.
 
 ## 4. Per layer
 
-**Hook and concept.** The default is the genre's best-known premise plus one adjective. Find the difference in what the player *does* that other games in the genre do not let them do, then check it is still readable in one sentence (`gd-go-to-market`).
+**Hook and concept.** The default is the genre's best-known premise plus one adjective. Find the difference in what the player *does* that other games in the genre do not let them do, then check it is still readable in one sentence (`/gd-go-to-market`).
 
 **Mechanics and systems.** Do not offer the most famous mechanic of the genre first; assume the user already thought of it. Prefer a rule that grows out of the setting or the fantasy over a borrowed system with new names. A new mechanic must still pass a prototype: novelty on paper is not fun in play.
 
@@ -134,5 +133,5 @@ If a new answer shares its main move with a recent logged move, it is a default 
 - Do not invent facts to look concrete. Use real details from the user, the project or verified sources; for a real or historical setting, mark anything unverified. A made-up price, date or claim that could pass for real must be labeled.
 - Keep the length and format the user set. Do not add options, notes or extras they did not ask for.
 - Write in the language the user writes in, unless the project's rules name another language for that kind of text.
-- Novelty is checked by play, not by argument: a fresh mechanic or twist goes to `gd-prototype` or `gd-playtest` before it is settled.
+- Novelty is checked by play, not by argument: a fresh mechanic or twist goes to `gd-prototype` or `/gd-playtest` before it is settled.
 - Record moves, not content: the log is read by later sessions to avoid habits, and it should not leak spoilers or private details into places they do not belong.

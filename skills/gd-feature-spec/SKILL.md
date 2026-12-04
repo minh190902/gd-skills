@@ -1,6 +1,6 @@
 ---
 name: gd-feature-spec
-description: Write a buildable design spec for a new game feature, mechanic or system BEFORE implementing it (Intention → Functionality → Parameters, state table, edge cases, dependencies, KPIs, validation plan). Use when the user asks to add/design/plan a feature, start a new sprint item, "build feature X", "add system Y" (in any language), or when a request to code a gameplay feature has no spec yet. Produces a spec file under docs/specs that maps to data resources and code.
+description: Writes the buildable spec of a feature that passed gd-design-review - Intention, Functionality, Parameters, state table, edge cases, affected readers, validation plan - into docs/specs. Use when the review verdict is Go, when the user asks for a spec or design doc of a feature, or when coding a reviewed feature that has no spec yet. Not for an idea nobody has challenged yet (gd-design-review first).
 ---
 
 # GD Feature Spec
@@ -14,7 +14,7 @@ Goal: a spec that **devs can implement without asking back, designers can challe
 ## Process
 
 ### 0. Gather context (required)
-- Read `PROJECT.md` and `SYSTEMS.md` in the design dir (convention in `gd-core`).
+- Read `PROJECT.md`, the Purpose and Danger zones of `SYSTEMS.md` (convention in `gd-core`), and the `DECISIONS.md` entries the index points to for this feature.
 - Has the idea been through `gd-design-review`? If not, run the review first.
 - Grep the related code and data: is there already a system doing something similar? **If an existing system already covers about 70% of the need, propose extending it instead of adding a new one.**
 - Read the related GDD/PRD (location listed in PROJECT.md).

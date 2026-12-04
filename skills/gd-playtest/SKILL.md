@@ -1,6 +1,7 @@
 ---
 name: gd-playtest
-description: Plan playtests and turn playtest feedback into decisions — test goals, metrics, tester types, observation script, capture setup, triage, decision log, and insight-to-action tickets. Use when the user wants to test a build, prepare questions for testers, has playtest notes/recordings/feedback to process, "people said X", wants to decide what to fix next from feedback, or asks whether an analysis is actionable.
+description: Plans playtests and turns feedback into decisions - test goals, metrics, tester types, observation script, triage, insight-to-action tickets. Use when preparing a build for testers, writing questions for them, or processing playtest notes, recordings or "people said X".
+disable-model-invocation: true
 ---
 
 # GD Playtest & Iteration
@@ -10,7 +11,7 @@ description: Plan playtests and turn playtest feedback into decisions — test g
 ## When not to use
 - Self-testing a prototype to answer one design question → `gd-prototype`.
 - A screen problem you can already see without testers → `gd-ux-audit`.
-- Reviews or feedback about a *released* game for marketing → `gd-go-to-market`.
+- Reviews or feedback about a *released* game for marketing → `/gd-go-to-market`.
 
 ## Workflow A — Plan a playtest
 
@@ -59,7 +60,7 @@ description: Plan playtests and turn playtest feedback into decisions — test g
 3. **Think in systems:** which action triggers it, how the system responds, which layer of the Game Map is broken.
 4. **Group & triage:** by pillar and severity → **Critical / Important / Nice-to-have** (parking lot). Fixes estimated at >1 day → prototype spike first.
 5. **Decision log:** Problem · Proposed change · Owner · Deadline · Pillar served · How to validate in the next test.
-6. Turn each decision into a ticket (add to the project backlog if the user agrees; important decisions → DECISIONS.md) and call the appropriate skill: UX → `gd-ux-audit`, numbers → `gd-economy-balance`, story → `gd-narrative-design`, features → `gd-feature-spec`/`gd-feature-audit`.
+6. Turn each decision into a ticket (add to the project backlog if the user agrees; important decisions → DECISIONS.md) and call the appropriate skill: UX → `gd-ux-audit`, numbers → `gd-economy-balance`, story → `gd-narrative-design`, features → `gd-feature-spec`/`/gd-feature-audit`.
 
 ## Taste and style choices
 Choosing between art styles, UI looks or names is a taste judgment. Collect it with **blind scoring by people** (the owner, then a few target players): show the options side by side on one page without labels or the author's preference, score each 1–10, and keep the page so the result can be read back. Use AI scoring only to drop broken candidates before the people see them.

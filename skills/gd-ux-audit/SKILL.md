@@ -1,6 +1,6 @@
 ---
 name: gd-ux-audit
-description: Audit the UX of an existing game screen or flow — clarity mapping, user-flow step count, feedback gaps, affordance, cognitive load, failure types, severity-rated findings (S1–S4) with concrete fixes. Use when the user says a screen is confusing or cluttered, "players don't notice X", states or signals look alike, color-blind or other accessibility concerns (contrast, text size, color-only cues, input remapping), "too many taps/clicks", before polishing a screen, or after a playtest reveals hesitation. This skill evaluates and fixes existing UI; for brand-new screens use the project's UI design workflow if it has one.
+description: Audits the UX of an existing screen or flow - clarity map, step count, feedback gaps, affordance, cognitive load, accessibility (contrast, text size, color-only cues, remapping) - with S1-S4 findings and fixes. Use when a screen is confusing or cluttered, players miss something, states look alike, there are too many clicks, before polishing a screen, or after a playtest shows hesitation. Not for art quality (gd-pixel-art).
 ---
 
 # GD UX Audit
@@ -19,7 +19,7 @@ Read the platform constraints in `PROJECT.md` first: orientation, input method, 
 ### 1. Define the scope and read the screen
 - Which screen or flow? What does the player come here to do, and where do they come from?
 - Read the screen's scene/layout and scripts, the theme, sketches, and the relevant UI spec. If possible, run the game and take screenshots: auditing real visuals beats reading code.
-- **New screen or a relayout:** start from how 2–3 reference games of the same genre lay out the same screen (HUD, management screen, map, inventory), with sources: screenshots, store pages, videos (`gd-game-analysis`). Players arrive with the genre's conventions; each layout option should follow one reference "lineage", not be a reshuffle of the current screen. Mark positions you inferred rather than observed.
+- **New screen or a relayout:** start from how 2–3 reference games of the same genre lay out the same screen (HUD, management screen, map, inventory), with sources: screenshots, store pages, videos (`/gd-game-analysis`). Players arrive with the genre's conventions; each layout option should follow one reference "lineage", not be a reshuffle of the current screen. Mark positions you inferred rather than observed.
 
 ### 2. User flow
 List each Input → Navigation → Feedback → Outcome step, from entry to completion. Count the steps/actions. Mark where the player hesitates, the error branches and how they recover. *Do not apply the 3-click rule mechanically*: a clear 4-step flow beats one confusing click. Judge by predictability, hesitation and effort.

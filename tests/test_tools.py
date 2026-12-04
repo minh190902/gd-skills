@@ -152,6 +152,40 @@ class SystemMapTsTest(unittest.TestCase):
         self.assertEqual(run_rc(SYSTEM_MAP, REPO / "no_such_dir")[0], 2)
 
 
+class SystemMapAnnotationTest(unittest.TestCase):
+    """`@gd-writes` / `@gd-reads` comments add edges the regex cannot see (signals, event bus)."""
+
+    def annotated_map(self, fixture, rel, source):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "game"
+            shutil.copytree(fixture, root)
+            (root / rel).write_bytes(source.encode("utf-8"))
+            return json.loads(run(SYSTEM_MAP, root, "--json"))
+
+    def test_gdscript_annotations(self):
+        m = self.annotated_map(FIXTURE, "scripts/event_listener.gd",
+                               "extends Node\n# @gd-writes: GameState.morale\n"
+                               "func _on_battle_won(_x):\n\t# @gd-reads: day, not_a_var\n\tpass\n")
+        self.assertIn("event_listener", m["state"]["morale"]["direct_writers"])
+        self.assertEqual(m["state"]["day"]["readers"], ["event_listener"])
+        self.assertTrue(any("scripts/event_listener.gd:4" in n and "not_a_var" in n for n in m["notes"]), m["notes"])
+        plain = json.loads(run(SYSTEM_MAP, FIXTURE, "--json"))
+        self.assertNotIn("event_listener", plain["systems"])
+
+    def test_typescript_annotations(self):
+        m = self.annotated_map(WEB_FIXTURE, "src/core/bus.ts",
+                               "// @gd-writes: GameState.morale\n// @gd-reads: unusedCounter\n"
+                               "export function onWin(): void {}\n")
+        self.assertIn("bus", m["state"]["morale"]["direct_writers"])
+        self.assertEqual(m["state"]["unusedCounter"]["readers"], ["bus"])
+        self.assertEqual(m["notes"], [])
+
+    def test_annotation_does_not_count_as_a_skill_name_in_skill_docs(self):
+        self.assertIn("@gd-writes", (REPO / "skills" / "gd-design-review" / "references" / "system-map.md")
+                      .read_text(encoding="utf-8"))
+        self.assertIn("0 errors", run(VALIDATE))
+
+
 class DialogueAuditTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1722,12 +1756,83 @@ class InstallTest(unittest.TestCase):
             run(INSTALL, "--target", repo, "--init", repo)
             self.assertEqual((design / "STATE.md").read_text(encoding="utf-8"), "mine")
 
+    @staticmethod
+    def installed(repo):
+        return sorted(p.name for p in (repo / ".claude" / "skills").iterdir() if p.is_dir())
+
+    def test_profile_installs_only_its_skills_and_switching_removes_the_rest(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            run(INSTALL, "--target", repo, "--profile", "coding")
+            self.assertEqual(self.installed(repo), sorted([
+                "gd-core", "gd-status", "gd-design-review", "gd-unstuck", "gd-prototype", "gd-feature-spec",
+                "gd-originality", "gd-shaders", "gd-pixel-art"]))
+            self.assertIn("profile: coding", (repo / ".claude" / "skills" / ".gd-skills-version")
+                          .read_text(encoding="utf-8"))
+            (repo / ".claude" / "skills" / "my-own-skill").mkdir()          # not a gd-* folder: kept
+            out = run(INSTALL, "--target", repo, "--profile", "launch")
+            self.assertIn("not in profile launch", out)
+            self.assertEqual(self.installed(repo), sorted([
+                "gd-core", "gd-status", "gd-feature-audit", "gd-ux-audit", "gd-playtest", "gd-production-plan",
+                "gd-go-to-market", "my-own-skill"]))
+            run(INSTALL, "--target", repo)                                   # default profile: full
+            self.assertEqual(len([n for n in self.installed(repo) if n.startswith("gd-")]), 19)
+
+    def test_dry_run_reports_removals_and_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            run(INSTALL, "--target", repo, "--profile", "design")
+            before = self.installed(repo)
+            out = run(INSTALL, "--target", repo, "--profile", "launch", "--init", repo, "--dry-run")
+            self.assertIn("[dry-run] remove", out)
+            self.assertIn("[dry-run] copy    gd-playtest", out)
+            self.assertIn("[dry-run] create", out)
+            self.assertEqual(self.installed(repo), before)
+            self.assertFalse((repo / "docs").exists())
+            self.assertFalse((repo / "CLAUDE.md").exists())
+            self.assertFalse((repo / ".claude" / "settings.json").exists())
+
+    def test_rules_block_keeps_only_installed_skills(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            run(INSTALL, "--target", repo, "--init", repo, "--profile", "coding")
+            claude = (repo / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertIn("gd-design-review", claude)
+            self.assertNotIn("gd-pipeline", claude)
+            self.assertNotIn("Manual skills", claude)                       # coding has no manual skill
+            run(INSTALL, "--target", repo, "--init", repo, "--profile", "launch")
+            claude = (repo / "CLAUDE.md").read_text(encoding="utf-8")
+            manual = next(line for line in claude.splitlines() if line.startswith("- Manual skills"))
+            for n in ("feature-audit", "playtest", "production-plan", "go-to-market"):
+                self.assertIn(f"`/gd-{n}`", manual)
+            self.assertNotIn("gd-game-analysis", claude)
+            self.assertEqual(claude.count("<!-- gd-skills:begin -->"), 1)
+
+    def test_settings_json_is_created_once_and_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            run(INSTALL, "--target", repo, "--init", repo)
+            settings = repo / ".claude" / "settings.json"
+            deny = json.loads(settings.read_text(encoding="utf-8"))["permissions"]["deny"]
+            self.assertIn("Read(**/.godot/**)", deny)
+            self.assertFalse(any(".png" in r or ".wav" in r or ".ogg" in r for r in deny))
+            settings.write_text('{"mine": true}', encoding="utf-8")
+            out = run(INSTALL, "--target", repo, "--init", repo)
+            self.assertIn("add to permissions.deny", out)
+            self.assertEqual(settings.read_text(encoding="utf-8"), '{"mine": true}')
+
+    def test_unknown_profile_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, _ = run_rc(INSTALL, "--target", d, "--profile", "everything")
+            self.assertEqual(code, 2)
+            self.assertFalse((Path(d) / ".claude").exists())
+
 
 class ValidateTest(unittest.TestCase):
     def test_repo_is_valid(self):
         self.assertIn("0 errors", run(VALIDATE))
 
-    def broken_copy(self, d, rel, old, new):
+    def broken_copy(self, d, rel, old, new, count=1):
         root = Path(d) / "repo"
         for part in ("skills", ".claude-plugin"):
             shutil.copytree(REPO / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
@@ -1736,12 +1841,12 @@ class ValidateTest(unittest.TestCase):
         path = root / rel
         text = path.read_text(encoding="utf-8")
         self.assertIn(old, text)
-        path.write_bytes(text.replace(old, new, 1).encode("utf-8"))
+        path.write_bytes(text.replace(old, new, count).encode("utf-8"))
         return root
 
-    def assert_caught(self, rel, old, new, message):
+    def assert_caught(self, rel, old, new, message, count=1):
         with tempfile.TemporaryDirectory() as d:
-            code, out = run_rc(VALIDATE, "--root", self.broken_copy(d, rel, old, new))
+            code, out = run_rc(VALIDATE, "--root", self.broken_copy(d, rel, old, new, count))
             self.assertEqual(code, 1, out)
             self.assertIn(message, out)
 
@@ -1769,6 +1874,30 @@ class ValidateTest(unittest.TestCase):
             self.assertEqual(code, 1, out)
             self.assertIn("gd-core routing does not mention `gd-newthing`", out)
             self.assertIn("README.md does not list `gd-newthing`", out)
+
+    def test_catches_bad_manual_flag_and_missing_codex_policy(self):
+        self.assert_caught("skills/gd-playtest/SKILL.md", "disable-model-invocation: true",
+                           "disable-model-invocation: yes", "disable-model-invocation must be one of true, false")
+        self.assert_caught("skills/gd-playtest/agents/openai.yaml", "allow_implicit_invocation: false",
+                           "allow_implicit_invocation: true", "must come together")
+        self.assert_caught("skills/gd-status/SKILL.md", "name: gd-status\n",
+                           "name: gd-status\ndisable-model-invocation: true\n", "must come together")
+
+    def test_catches_manual_skill_routed_as_automatic_and_the_reverse(self):
+        self.assert_caught("skills/gd-core/SKILL.md", "`/gd-playtest`", "`gd-playtest`",
+                           "must write the manual skill as `/gd-playtest`", count=-1)
+        self.assert_caught("skills/gd-core/SKILL.md", "| `gd-unstuck` |", "| `/gd-unstuck` |",
+                           "writes `/gd-unstuck` but the skill is not manual")
+        self.assert_caught("README.md", "`/gd-playtest`", "`gd-playtest`", "must mark the manual skill as `/gd-playtest`",
+                           count=-1)
+
+    def test_catches_manual_skill_written_as_loadable_in_any_skill(self):
+        self.assert_caught("skills/gd-pipeline/SKILL.md", "`/gd-go-to-market`", "`gd-go-to-market`",
+                           "skills/gd-pipeline/SKILL.md: write the manual skill as `/gd-go-to-market`")
+
+    def test_catches_yaml_breaking_description(self):
+        self.assert_caught("skills/gd-status/SKILL.md", "description: ", "description: Status: ",
+                           "must not contain ': '")
 
 
 if __name__ == "__main__":

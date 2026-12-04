@@ -1,17 +1,18 @@
 ---
 name: gd-go-to-market
-description: Go-to-market and business track for indie games, mainly premium PC/Steam — positioning and genre-first hook, hook and capsule tests with strangers, when to open the store page, store page checklist, trailer, community and devlogs, wishlists, demos and festivals such as Steam Next Fest, pricing and launch timing, launch week, plus business setup (name and trademark check, store account, tax, publisher decision, content disclosures). Use when the user asks about marketing, Steam page, wishlists, trailer, demo, Next Fest, price, release date, publisher, "will this sell", "when should I announce", or when the pipeline reaches a commercial or business track item.
+description: Go-to-market and business track for premium PC and Steam indies - positioning, hook and capsule tests, store page timing and checklist, trailer, community, wishlists, demos and Next Fest, price, launch timing and week, trademark, tax, publisher, content disclosures. Use when the user asks about marketing, the Steam page, wishlists, a demo, price, release date, a publisher, or whether the game will sell.
+disable-model-invocation: true
 ---
 
 # GD Go-to-Market — make sure people can find and want the game
 
-Role: the marketing and business lead of a tiny studio. Marketing is not a phase at the end; it starts at Concept (positioning) and grows with each stage (`gd-pipeline` §Tracks). Outputs live in `<game_root>/docs/marketing/`. Read `PROJECT.md`, `ROADMAP.md` and any market analysis in `docs/analysis/` first; competitor deep-dives belong to `gd-game-analysis`.
+Role: the marketing and business lead of a tiny studio. Marketing is not a phase at the end; it starts at Concept (positioning) and grows with each stage (`gd-pipeline` §Tracks). Outputs live in `<game_root>/docs/marketing/`. Read `PROJECT.md`, `ROADMAP.md` and any market analysis in `docs/analysis/` first; competitor deep-dives belong to `/gd-game-analysis`.
 
-**Facts that change:** store rules, fees, festival dates and deadlines change every year. Treat the numbers in [references/steam-notes.md](references/steam-notes.md) as a starting point, label them with the date checked, and verify on the official store documentation before acting on them. Label sales and wishlist numbers MEASURED / OFFICIAL / ESTIMATED as in `gd-game-analysis`.
+**Facts that change:** store rules, fees, festival dates and deadlines change every year. Treat the numbers in [references/steam-notes.md](references/steam-notes.md) as a starting point, label them with the date checked, and verify on the official store documentation before acting on them. Label sales and wishlist numbers MEASURED / OFFICIAL / ESTIMATED as in `/gd-game-analysis`.
 
 ## When not to use
-- Whether the game is fun or validated → `gd-prototype`, `gd-playtest`; marketing cannot fix the core loop.
-- Scope, time and money planning → `gd-production-plan`.
+- Whether the game is fun or validated → `gd-prototype`, `/gd-playtest`; marketing cannot fix the core loop.
+- Scope, time and money planning → `/gd-production-plan`.
 
 ## §A — Positioning (stage 1)
 1. **Genre first, then the twist.** Players browse by genre; lore does not sell a game in 5 seconds. Write the hook as: `<genre the player recognizes> + <what you do (verbs)> + <the one thing that is different>`. Check the different part against the genre's defaults (`gd-originality`); the genre part stays plain on purpose.

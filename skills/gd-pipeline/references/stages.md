@@ -19,7 +19,7 @@ The stage sequence is the usual industry order (concept → prototype → vertic
 
 ## 1 · Concept
 - **Goal:** state the game clearly enough that a stranger gets the genre in 5 seconds, and confirm the market exists.
-- **Deliverables:** `design/PROJECT.md` filled (identity, fantasy, 3–5 pillars, core loop, business targets); a 1-pager; a short market check (`analysis/<date>-market.md` via `gd-game-analysis` / `gd-go-to-market` §A).
+- **Deliverables:** `design/PROJECT.md` filled (identity, fantasy, 3–5 pillars, core loop, business targets); a 1-pager; a short market check (`analysis/<date>-market.md` via `/gd-game-analysis` / `/gd-go-to-market` §A).
 - **Gate:**
   - [ ] Pillars (3–5, verb + qualifier) and the player fantasy are written
   - [ ] Core loop drawn at 3 scales (seconds, a session, the whole game)
@@ -45,7 +45,7 @@ The stage sequence is the usual industry order (concept → prototype → vertic
 
 ## 3 · Validate
 - **Goal:** strangers confirm the fun, judged by criteria written **before** the test.
-- **Deliverables:** a playtest plan with go/no-go thresholds (`gd-playtest` Workflow A) and a results report with a decision (`gd-playtest` Workflow B); 5–10 blind testers from the target audience (online communities, itch.io, Discord, local game dev meetups).
+- **Deliverables:** a playtest plan with go/no-go thresholds (`/gd-playtest` Workflow A) and a results report with a decision (`/gd-playtest` Workflow B); 5–10 blind testers from the target audience (online communities, itch.io, Discord, local game dev meetups).
 - **Gate:**
   - [ ] Go/no-go criteria written and dated before the first tester played (e.g. "≥ 60% would play another session", "≥ 4 of 6 can explain the goal after 5 minutes", "no S1 confusion in the first 5 minutes")
   - [ ] 5+ blind testers who are not friends or family played the current loop
@@ -61,8 +61,8 @@ The stage sequence is the usual industry order (concept → prototype → vertic
   - Art bible (one page: view and camera, scale, palette roles, shape language, line and texture density, lighting, what never changes) and an asset manifest (every asset with state, size, source and license); style choices made by blind scoring, not by an AI judge
   - Audio direction: references and method
   - Tech spike in the real engine: skeleton project, the riskiest technical feature, save/load, one build exported for the target platform
-  - Feature specs for the systems kept after validation (`gd-feature-spec`); systems cut or merged (`gd-feature-audit`)
-  - Production plan v1 (`gd-production-plan`): scope inventory, estimate, milestones, cut list, risk register, budget
+  - Feature specs for the systems kept after validation (`gd-feature-spec`); systems cut or merged (`/gd-feature-audit`)
+  - Production plan v1 (`/gd-production-plan`): scope inventory, estimate, milestones, cut list, risk register, budget
   - Vertical slice definition: which part of the game, what "final quality" means
 - **Gate:**
   - [ ] Art target image approved by the developer, method and cost per asset known
@@ -77,7 +77,7 @@ The stage sequence is the usual industry order (concept → prototype → vertic
 
 ## 5 · Vertical Slice
 - **Goal:** one chunk of the game at final quality; measure real production cost; open the store page.
-- **Deliverables:** the slice build (15–30 minutes of play); measured hours per content unit; production plan v2; store page "Coming Soon" with capsule art, screenshots, short trailer (`gd-go-to-market` §C).
+- **Deliverables:** the slice build (15–30 minutes of play); measured hours per content unit; production plan v2; store page "Coming Soon" with capsule art, screenshots, short trailer (`/gd-go-to-market` §C).
 - **Gate:**
   - [ ] Slice plays 15–30 minutes without crashes at intended quality
   - [ ] Stranger playtest on the slice meets the stage-3 criteria again (or better)
@@ -96,12 +96,12 @@ The stage sequence is the usual industry order (concept → prototype → vertic
   - [ ] The game is playable start to finish, placeholder content allowed
   - [ ] Plan re-estimated at every milestone; scope cuts recorded in DECISIONS
 - **Out of stage:** new systems not in the plan (→ `gd-design-review`, usually Park); polish passes on areas not yet content-complete.
-- **Kill/pivot signals:** two consecutive milestones slip by more than 50%: run `gd-production-plan` cut workflow.
+- **Kill/pivot signals:** two consecutive milestones slip by more than 50%: run `/gd-production-plan` cut workflow.
 - **Common mistakes:** feature creep; no playtests "until it is ready"; silence on social channels for months.
 
 ## 7 · Alpha
 - **Goal:** feature complete; balance and pacing over the whole game.
-- **Deliverables:** full-run playtests (`gd-playtest`), balance pass (`gd-economy-balance`), pacing map (`gd-pacing-progression`), UX audit of every screen (`gd-ux-audit`), demo build planned.
+- **Deliverables:** full-run playtests (`/gd-playtest`), balance pass (`gd-economy-balance`), pacing map (`gd-pacing-progression`), UX audit of every screen (`gd-ux-audit`), demo build planned.
 - **Gate → Beta:**
   - [ ] All content in (content lock), no placeholders in the critical path
   - [ ] No known crash or progression blocker
@@ -112,12 +112,12 @@ The stage sequence is the usual industry order (concept → prototype → vertic
 
 ## 8 · Beta
 - **Goal:** polish, fix, localize, optimize; peak marketing before launch.
-- **Deliverables:** bug list triaged to zero blockers; performance on minimum spec; localization; final store assets and trailer; demo/festival; launch plan (`gd-go-to-market` §E).
+- **Deliverables:** bug list triaged to zero blockers; performance on minimum spec; localization; final store assets and trailer; demo/festival; launch plan (`/gd-go-to-market` §E).
 - **Gate → Launch:**
   - [ ] Release candidate: no S1/S2 bugs, runs on minimum spec, save compatibility tested
   - [ ] Store page complete, release date announced, price set
   - [ ] Wishlist or audience target from the plan reached, or the launch date moved deliberately
-  - [ ] Launch checklist (`gd-go-to-market` references/launch-checklist.md) done
+  - [ ] Launch checklist (`/gd-go-to-market` references/launch-checklist.md) done
 - **Common mistakes:** launching on a fixed date with too few wishlists; launching without a demo period.
 
 ## 9 · Launch and after
@@ -132,7 +132,7 @@ The stage sequence is the usual industry order (concept → prototype → vertic
 
 ## Tracks (run in parallel with the stages)
 
-### Commercial track (`gd-go-to-market`)
+### Commercial track (`/gd-go-to-market`)
 | Due by stage | Item |
 |---|---|
 | 1 Concept | Positioning: genre-first hook, comparable games, price/length target |
@@ -147,7 +147,7 @@ The stage sequence is the usual industry order (concept → prototype → vertic
 ### Business track
 | Due by stage | Item |
 |---|---|
-| 1 Concept | Money and time budget written (`gd-production-plan` §F) |
+| 1 Concept | Money and time budget written (`/gd-production-plan` §F) |
 | 4 Pre-production | Name checked for trademark and search conflicts; store developer account opened; how revenue will be received and taxed in the developer's country; asset/tool licenses checked |
 | 5 Vertical Slice | Publisher decision; store content disclosures (e.g. AI-generated content) prepared |
 | 8 Beta | Age-rating / content questionnaires; EULA/privacy if data is collected; final credits and licenses |

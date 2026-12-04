@@ -1,6 +1,7 @@
 ---
 name: gd-feature-audit
-description: Audit existing game features/systems for purpose, core-loop fit, overlap, scalability and whether they should be kept, deepened, merged, reworked or cut. Use when the user asks "is feature X worth it", "why does nobody use X", "too many systems", "simplify the game", "review our systems" (in any language), before a refactor/sprint planning, or after several systems were added in a row. Includes an overlap matrix for systems that affect the same variables.
+description: Audits features that already exist - purpose, core-loop fit, overlap matrix, scalability - and gives Keep, Deepen, Merge, Rework or Cut with ticketable actions. Use when the user asks whether an existing feature is worth keeping, says there are too many systems or wants to simplify, or before a refactor or milestone planning.
+disable-model-invocation: true
 ---
 
 # GD Feature Audit
@@ -15,7 +16,7 @@ description: Audit existing game features/systems for purpose, core-loop fit, ov
 
 ### 1. Define the scope and gather evidence
 - Auditing one feature, or a cluster (e.g. every system that touches a character's "mood")?
-- Read `PROJECT.md` and `SYSTEMS.md`. Run `system_map.py` (part of gd-design-review) to see which variables each system writes/reads.
+- Read `PROJECT.md` and the Purpose table of `SYSTEMS.md`. Run `system_map.py --impact <system>` (part of gd-design-review) for each system in scope to see which variables it writes/reads; the whole map only when auditing the whole game.
 - For each feature, find: logic files, data/Resources, signals, where it appears in the UI, dialogue hooks, whether it is saved, whether it has tests. Record full paths.
 - Read the description in the GDD/PRD to learn the *intent*, then compare it with the *reality* in the code.
 

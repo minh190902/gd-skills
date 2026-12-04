@@ -2,6 +2,31 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.0] - 2026-12-04
+
+Token diet: less text in the agent's context at every session start and on every skill load, with the same review quality (the critique rules in gd-design-review, gd-originality and gd-unstuck are unchanged).
+
+### Added
+- Manual skills: `disable-model-invocation: true` on the five milestone skills (`/gd-feature-audit`, `/gd-playtest`, `/gd-game-analysis`, `/gd-production-plan`, `/gd-go-to-market`). Claude Code and Antigravity keep their descriptions out of the context; the user types the command. Each also has `agents/openai.yaml` with `policy: allow_implicit_invocation: false` for Codex (`$gd-x`). Every skill writes them as `/gd-x`. When the user's request clearly asks for that work, the agent opens the skill's SKILL.md and follows it; when the skill is only a possible next step, it names the command. gd-pipeline sends store-page, wishlist, price and estimate questions to `/gd-go-to-market` and `/gd-production-plan`.
+- `install.py --profile full|coding|design|launch` (default `full`): installs one group of skills, removes `gd-*` folders outside it, filters the rules block to the installed skills, and records the profile in `.gd-skills-version`. `--dry-run` lists removals too.
+- `install.py --init` creates `<repo>/.claude/settings.json` when missing, denying reads of engine caches and build output (`.godot/`, `*.import`, `*.uid`, `Library/`, `Temp/`, `Builds/`); images and audio stay readable. An existing file is never changed; the installer prints the rules to add.
+- `system_map.py` annotations: `# @gd-writes: …` / `# @gd-reads: …` (GDScript) and `// @gd-writes: …` / `// @gd-reads: …` (TypeScript / JavaScript) mark state changed through signals, event buses or shared resources. A name that is not a state variable becomes a note with path and line.
+- Reading rules in gd-core (and the skills that read the design docs): script first (`docs_check.py`, `system_map.py --impact`, `moves_log.py list --kind`, `dialogue_audit.py --stage`), index first (the DECISIONS index, then only the matching entries; SYSTEMS Purpose and Danger zones; the current ROADMAP stage), never a whole map file (.tmj, .tmx, .ldtk).
+- `validate.py`: optional key `disable-model-invocation` (true or false); a manual skill and its Codex policy must come together; gd-core routing and the README must write manual skills as `` `/gd-x` `` and only them; a description must not contain `: ` or ` #` (unquoted YAML). `agents/` is an allowed skill entry and `agents/openai.yaml` is not an orphan. `@gd-writes` is not read as a skill name. A manual skill written without the slash in any skill file is an error.
+
+### Changed
+- Every skill description rewritten: trigger first, then scope, then the sibling to use instead. Total 11,831 → 8,481 characters; loaded at session start 11,831 → 6,798 (manual skills excluded), 4,555 with `--profile coding`.
+- The rules block (`CLAUDE.snippet.md`) 1,941 → 1,533 characters; each line names its skill.
+- Detail moved out of SKILL.md into references loaded on demand: gd-core setup steps (`references/setup.md`), gd-pixel-art tool options (`references/tools.md`) and licence records (into `references/routes.md`), gd-shaders finding codes and config (`references/audit.md`), gd-originality log settings (`references/log-config.md`), gd-design-review map configuration and annotations (`references/system-map.md`).
+- gd-core routing: "blurry" split between gd-shaders (texture filtering) and gd-pixel-art (source art).
+- README: skills in four groups with auto or manual marks, profiles, the settings deny list, annotations, manual skills per agent.
+
+### Measured
+Trigger eval with `claude -p` (Opus) on 30 prompts in Vietnamese and English, skills installed by `install.py --init` into a scratch repo, old (0.7.3) and new descriptions:
+- 25 prompts for auto skills and for no skill: 23/25 on both versions, the same two misses (a state-impact question in a repo with no code; "is a slime as first enemy OK" went to gd-design-review instead of gd-originality).
+- 5 prompts for the manual skills, 14 runs on the final text: 14/14 opened the right skill (the old version loaded it directly, 5/5). A first draft that only told the user to type the command read the skill anyway and did no work; the rule was changed to "open it and follow it".
+- Cost per run was unchanged (about $0.30): the descriptions are a small share of a session's context. The gain is room under the skill-list budget (Claude Code about 1% of the context window, Codex 2% or 8,000 characters; 0.7.3 was over it at 11,831 characters) and fewer loose matches.
+
 ## [0.7.4] - 2026-12-04
 
 Fixes from a third round of real use of gd-pixel-art (ground and margin props, a layered portrait pipeline, agents run without a person at the keyboard): 44 friction-log entries merged into 31, sorted into 26 rule changes, 2 tool changes and 4 dropped.

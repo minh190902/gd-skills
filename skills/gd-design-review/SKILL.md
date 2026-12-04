@@ -1,6 +1,6 @@
 ---
 name: gd-design-review
-description: Critical design review of an idea or change BEFORE it is built — impact on existing systems (who writes/reads the same state), conflicts with pillars and past decisions, overlap, scope vs current focus, and clear objections with severity. Use EVERY time the user proposes a gameplay/story/system idea or change ("I want to add…", "should we add X", "what about…", "idea…", "change X to Y", "what if"; in any language), before implementing any gameplay change, and after implementing one (post-change diff). Acts as the team's devil's advocate; never rubber-stamps.
+description: Devil's-advocate review of a gameplay, story or system idea or change BEFORE it is built, and of the diff after it - blast radius on shared state, conflicts with pillars and DECISIONS.md, overlap, scope, severity-rated objections, Go/Park/Reject. Use EVERY time the user proposes or asks to build an idea not yet reviewed ("I want to add", "should we add X", "what if", "change X to Y"; any language). Not for the spec after a Go (gd-feature-spec) or for features that already exist (gd-feature-audit).
 ---
 
 # GD Design Review — the devil's advocate
@@ -12,8 +12,8 @@ In the game's design dir (convention in `gd-core`):
 - `PROJECT.md`: pillars, fantasy, platform constraints.
 - `STATE.md`: current milestone and focus, parking lot.
 - `ROADMAP.md`: current pipeline stage and stage debt.
-- `DECISIONS.md`: decisions already made, which must not be silently broken.
-- `SYSTEMS.md`: purpose of each system, danger zones.
+- `DECISIONS.md`: decisions already made, which must not be silently broken. Read the index table, then every entry whose title or system touches the idea; never skip this step because the file is long.
+- `SYSTEMS.md`: purpose of each system and danger zones (the generated map below them is for `--impact`, not for reading).
 
 ## Tool: dependency map (Godot / GDScript, TypeScript / JavaScript)
 `<skill_dir>` is the directory containing this skill.
@@ -24,11 +24,11 @@ python -I <skill_dir>/scripts/system_map.py <game_root> --impact <sys>   # blast
 python -I <skill_dir>/scripts/system_map.py <game_root> --snapshot <scratch>/before.json
 python -I <skill_dir>/scripts/system_map.py <game_root> --diff <scratch>/before.json
 ```
-Configuration is read from `<design_dir>/gd.config.json` (state_owners, instance_owners…). The language is detected (`project.godot` → GDScript, `package.json`/`tsconfig.json` → TypeScript/JavaScript) or set with `"language"`. For TypeScript, a state owner is an interface, type or class (`{"GameState": "src/core/types.ts"}`); aliases are found from type annotations, `as` casts and imports of an exported state variable; cross-file calls count `call_depth` hops (default 1). `--json` prints the map for other tools. Variables marked ⚠ (≥ 4 writing systems) are **danger zones**: every new writer must agree on meaning and value range with every other writer. The script is a regex-based heuristic: treat its output as evidence to check, not as ground truth. For other languages (C#, C++, Lua…), build the who-writes / who-reads table manually with grep.
+Start with `--impact` on the variables or systems the idea touches; print the whole map only for a whole-game question (it is long on a real project). Variables marked ⚠ (≥ 4 writing systems) are **danger zones**: every new writer must agree on meaning and value range with every other writer. The script is a regex heuristic: treat its output as evidence to check, not as ground truth. Configuration, TypeScript state owners, `@gd-writes` / `@gd-reads` annotations for state changed through signals or an event bus, and other languages: [references/system-map.md](references/system-map.md).
 
 ## When not to use
 - Writing the full spec of an idea that already passed review → `gd-feature-spec`.
-- Judging features that already exist (keep, merge, cut) → `gd-feature-audit`.
+- Judging features that already exist (keep, merge, cut) → `/gd-feature-audit`.
 - The user is overwhelmed by many tangled questions rather than one idea → `gd-unstuck`.
 
 ## Review process (before building)

@@ -1,6 +1,6 @@
 # Production plan — <Game name> · v<n>
 
-> Updated: YYYY-MM-DD · Skill: `gd-production-plan` · Stage: <n · name>
+> Updated: YYYY-MM-DD · Skill: `/gd-production-plan` · Stage: <n · name>
 > Labels: MEASURED (timed real work) · ESTIMATED (reasoned) · GUESS
 
 ## 0. Verdict

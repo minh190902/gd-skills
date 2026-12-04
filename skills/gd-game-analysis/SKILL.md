@@ -1,6 +1,7 @@
 ---
 name: gd-game-analysis
-description: Analyze or deconstruct a reference game (or an open-source game repo) and extract actionable lessons for our projects — core loop, systems, progression/economy, UX/FTUE, narrative, monetization, market fit, and system-level comparison/benchmark between games. Use when the user shares a game, store page, video, review set or repo to study ("analyze game X", "what can we learn from Y", "compare with Z"; in any language), when researching competitors, or when writing documents like "Cultivation Simulator Analysis.md".
+description: Deconstructs a reference game, store page, video, review set or open-source repo into actionable lessons - core loop, systems, economy, UX and FTUE, narrative, monetization, market fit, side-by-side comparison. Use when the user shares a game to study, asks what we can learn from it, or researches competitors.
+disable-model-invocation: true
 ---
 
 # GD Game Analysis
@@ -8,7 +9,7 @@ description: Analyze or deconstruct a reference game (or an open-source game rep
 The purpose is not to summarize someone else's game, but to **extract decisions for our own game**. Every analysis ends with recommendations that can become tickets, tied to the pillars of the target project.
 
 ## When not to use
-- Market numbers for positioning and pricing only (no design lessons) → `gd-go-to-market` §A.
+- Market numbers for positioning and pricing only (no design lessons) → `/gd-go-to-market` §A.
 - Laying out one of our screens from genre conventions: this skill supplies the references, `gd-ux-audit` makes the call.
 
 ## Process

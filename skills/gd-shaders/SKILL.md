@@ -1,11 +1,11 @@
 ---
 name: gd-shaders
-description: Uses shaders to multiply art instead of drawing more of it — recolors, faction or team colors, unit states (acted, hit, selected, disabled), dissolves, time of day and weather, dialogue speaker dimming, flashbacks — while keeping the game's art style rules (pixel grid, locked palette, cel bands). Plans which variants a shader makes and which must be drawn, gives the technique per style, and audits shader files, texture filtering and rendered images against the palette with shader_audit.py. Use when the user asks what a shader is or how it helps make assets, wants many variants of an asset cheaply, plans visual states or effects, writes or reviews a shader, or says pixel art looks blurry, colors drift outside the palette, or a recolor looks muddy (in any language). Not for choosing the art direction itself, deciding whether a feature belongs in the game, or engine performance profiling.
+description: Multiplies art with shaders instead of drawing more - recolors, faction colors, unit states, dissolves, time of day, weather, speaker dimming, flashbacks - keeping the pixel grid and the locked palette, and audits shaders, texture filtering and captures with shader_audit.py. Use when planning visual states or cheap asset variants, writing or reviewing a shader, asking what a shader is, or when sprites blur from texture filtering or colors drift off the palette at runtime (any language). Not for drawing or fixing the source art (gd-pixel-art) or choosing the art direction.
 ---
 
 # GD Shaders — one asset, many variants, same style
 
-A **shader** is a small program the GPU runs for every vertex (vertex shader) or every pixel (fragment shader) while drawing. The image file is data; the shader decides what color each pixel ends up on screen. For a small team that cannot draw much, this is a multiplier: one source asset plus a shader gives recolors, states, times of day and effects that would otherwise each be a new drawing.
+A **shader** is a small GPU program that decides the color of every pixel as it is drawn; the image file is only data. For a small team it is a multiplier: one source asset plus a shader gives recolors, states, times of day and effects that would otherwise each be a new drawing.
 
 A shader does not make the source art better. It multiplies whatever quality the source has, and it can quietly break the style (blurred pixels, colors outside a locked palette). This skill does both halves: plan what to multiply, and keep the style intact.
 
@@ -21,17 +21,15 @@ python -I <skill_dir>/scripts/shader_audit.py <game_root>                       
 python -I <skill_dir>/scripts/shader_audit.py <game_root> --images shots/ a.png    # + rendered PNGs vs the palette
 python -I <skill_dir>/scripts/shader_audit.py <game_root> --palette pal.hex --json --strict
 ```
-- Problems (exit 1): a lookup texture not filtered nearest (`lut-filter`), linear filtering in a pixel game (`linear-filter`; for Unity texture imports `unity-filter`), colors compared with `==` (`color-equality`), a literal output color outside the palette (`off-palette`), a pixel game whose project default filter is linear and nothing sets nearest (`filter-default`), image pixels outside the palette (`off-palette-pixels`).
-- Notes (exit 1 only with `--strict`): key colors in `distance()` outside the palette, `mix`/`smoothstep`/modulate on the output (`blend`), samplers with no filter hint, nearest set only in code, semi-transparent pixels in pixel art, Unity mipmaps or compression on pixel or palette textures (`mipmaps`, `compression`), a web canvas with smoothing left on (`canvas-smoothing`).
-- Configuration lives in the `shaders` object of `docs/design/gd.config.json` (`style`, `palette`, `lookup_names`, `paths`, `exclude`, `tolerance`, `image_tolerance`); the script's docstring lists them. The palette can be a PNG (every color in it, so a LUT texture works), `.hex`, `.gpl` or `.json`. Setting a palette declares the game palette-locked.
+- Exit 1 on problems (unfiltered lookup textures, linear filtering in a pixel game, `==` on colors, output or image colors off the palette); notes fail only with `--strict`. Every finding code and the `shaders` config keys: [references/audit.md](references/audit.md).
 - What it cannot see: shader code kept inside strings in scripts, colors computed at run time, colors set from game code (modulate, uniforms). That is why the final check is a **rendered screenshot** through `--images`: the audit of the source catches the cause early, the image check catches everything that reaches the screen.
 
 ## When not to use
 - Choosing the art direction or what an asset depicts → `gd-originality` (and the art bible); this skill starts once the style is fixed.
 - Whether a state or effect is readable to the player (can they tell "already acted" from "selected"?) → `gd-ux-audit`. A shader that looks good but reads badly is a UX problem.
 - Whether the feature behind the effect belongs in the game → `gd-design-review`.
-- How many assets the game needs, art budget, what to cut → `gd-production-plan`; use this skill to shrink the drawn part of that list.
-- Testing a whole visual direction with players → `gd-prototype`, then `gd-playtest`.
+- How many assets the game needs, art budget, what to cut → `/gd-production-plan`; use this skill to shrink the drawn part of that list.
+- Testing a whole visual direction with players → `gd-prototype`, then `/gd-playtest`.
 - Frame-time profiling, GPU compatibility and engine bugs are engineering, not design: use the engine's docs and profiler.
 
 ## 1. Shader or drawn asset?

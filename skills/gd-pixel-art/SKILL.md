@@ -1,6 +1,6 @@
 ---
 name: gd-pixel-art
-description: Makes and reviews pixel art when an AI agent does the drawing — units, tiles, trees, buildings, props, portraits, effects and lighting, scene and cover art — by code, 3D render, AI image or a mix, always brought onto one pixel grid and palette. Plans the route per asset family and what to lock before drawing (scale ruler, camera, palette, colour caps, outlines, ground contact), lists the eye rules that cost the most rework, checks images with pixel_check.py (whole-pixel grid, semi-transparent pixels, colour caps, orphan pixels), builds lettered comparison sheets with compare_sheet.py, runs owner sign-off with a stop rule, and keeps licence and disclosure records for AI art. Use when the user asks to draw, generate, pixelize, fix or review pixel art or sprites, says art looks blurry, noisy, floating, pasted on, mismatched or too detailed, must choose between art variants, or wants AI images in game art (in any language). Not for shaders and palette remaps, picking the art direction, or screen UX.
+description: Makes and reviews pixel art drawn by an AI agent (units, tiles, props, buildings, portraits, effects, scenes) by code, 3D render, AI image or a mix, brought onto one grid and palette - route per asset family, what to lock before drawing, eye rules, pixel_check.py, lettered comparison sheets with compare_sheet.py, owner sign-off with a stop rule, AI licence records. Use when the user asks to draw, generate, pixelize, fix or review sprites or pixel art, says the source art looks blurry, noisy, floating or mismatched, must pick between variants, or wants AI images in game art (any language). Not for shader recolors or runtime blur (gd-shaders), art direction, or screen UX.
 ---
 
 # GD Pixel Art — make it, check it, let the owner choose
@@ -18,52 +18,23 @@ Two rules sit above everything else:
 - The bake scripts and the raw-art store: what already exists. Look before starting a round; re-inventing a step that a script already does (or skipping it) is the most common silent regression.
 
 ## Tools
-`<skill_dir>` is the directory containing this skill.
+`<skill_dir>` is the directory containing this skill. Every flag, more examples and a starting `pixel_art` config: [references/tools.md](references/tools.md).
 ```bash
 python -I <skill_dir>/scripts/pixel_check.py art/units/ art/props/hut.png   # grid, alpha, colours, orphans
-python -I <skill_dir>/scripts/pixel_check.py shots/ --scale 3 --ignore-box 0,0,399,59 --json   # captures, HUD skipped
-python -I <skill_dir>/scripts/pixel_check.py .tmp-r3/b/ --match-as art/portraits/   # scratch variants, family rules
-python -I <skill_dir>/scripts/pixel_check.py effects/fire.png --max-colors 12 --frame-width 24   # per frame
-python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/sheet.png now.png a.png b.png --zoom 1,2,3 \
-    --caption "A=current" --caption "B=darker roof, no grass strip"   # captions in the owner's language
-python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/diff.png old.png new.png --diff        # what changed, where
-python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/d.png old_cap.png new_cap.png --diff --crop 300,200,363,263
-python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/q1.png now.png a.png b.png --diff \n    --ref sibling.png:sib --append crop_1080.png:1080 --append crop_800.png:800   # one sheet per question
-python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/states.png hut.png hut_fire.png hut_ash.png \
-    barn.png barn_fire.png barn_ash.png --cols 3 --row-labels hut,barn --diff --keep-rows 2   # assets x states
-python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/motion.png fire.png smoke.png --strip 24 --zoom 4
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/sheet.png now.png a.png b.png --zoom 1,2,3 --caption "A=current"   # lettered sheet
+python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/diff.png old.png new.png --diff   # what changed, where
 ```
-- `pixel_check.py` takes one or more files or folders (one merged report). Problems (exit 1): `non-uniform-grid` (mixed pixel sizes from a non-integer resize, an AI image never put through a pixel fixer, blur or sub-pixel movement in a capture, or a grid that does not match `--scale`), `partial-alpha` (semi-transparent pixels), `too-many-colors` (over the cap), `frame-size` (a strip that is not a whole number of frames). Notes (exit 1 only with `--strict`): `orphans` (single pixels with no same-colour neighbour, per thousand), `too-many-colors` with no cap set (over 256 colours at 1:1 usually means smoothing or an unreduced AI image or render).
-- Configuration: the `pixel_art` object (`scale`, `max_colors`, `tile`, `frame_width`, `frames`, `tolerance`, `max_bad_cells`, `orphan_permille`, `allow_partial_alpha`, `ignore_boxes`, `exclude`, and `rules` per path pattern so each family gets its own cap). Rules match by path, so a variant in a scratch folder silently gets the defaults: check it with `--match-as <family folder>/`; every report names the rule that matched. `--ignore-box` (or `ignore_boxes`) skips UI text, HUD and debug overlays in captures. **Cap scope:** with no `tile` or frame key a cap covers the whole image, so a strip's frames share one cap; `tile` caps each square tile; `frame_width` or `frames` caps each frame of a horizontal strip. The art rules say which scope each family's cap means. The docstring lists every key and how the grid is found.
+- `pixel_check.py` problems (exit 1): `non-uniform-grid`, `partial-alpha`, `too-many-colors`, `frame-size`; `orphans` is a note (fails only with `--strict`). Caps come from `rules` per path in the `pixel_art` config, so check a scratch variant with `--match-as <family folder>/`; skip HUD in captures with `--ignore-box`.
 - What it cannot see: a blotchy downscale that already sits at 1:1, wrong shading, wrong scale, floating objects, anything in motion. Palette conformance is not checked here: use `shader_audit.py --images` from `gd-shaders`.
-- `compare_sheet.py` writes one PNG. Default: options as columns, whole-number zooms as rows (nearest neighbour), a big letter under each column. `--cols N`: a grid, one asset per row, N states per row (images given row by row, approved state first). `--strip W`: a motion contact sheet, one strip per row cut into frames W art pixels wide (frame edges, colour and anchor drift; not timing). Labels (`--labels`, `--row-labels`) are 1-4 characters of A-Z, 0-9 and `-` (a bitmap font); `--caption LABEL=TEXT` puts a line in any language under a column (TrueType font: `--font`, or a common system font). `--crop X0,Y0,X1,Y1` cuts every compared image first, so diff shares and near-twin checks measure the object, not a large capture around it. `--json` gives each column's x and row's y range on the sheet. `--ref IMG[:LABEL]` adds a reference column (an approved sibling) that is never diffed, checked or counted; `--append IMG[:LABEL]` adds a row at x1 under the sheet (engine capture crops), shown only. Exit 1 when two options, or two states in a row, differ in under 1 % of their pixels; a note over 4 options (the baseline and references do not count). `--diff`: against the first image (of each row) a magenta mask row, and each image's changed share and bounding box, in text and `--json`. `--keep-rows N`: every image keeps the baseline's size, foot line and the N-1 rows above it, or `bottom-rows-changed`.
-
-A starting configuration (every value is a starting point, tune per game; the first matching rule wins):
-```json
-{
-  "pixel_art": {
-    "exclude": ["*raw/*", "*temp/*"],
-    "rules": [
-      {"match": "*units/heroes/*", "max_colors": 28},
-      {"match": "*units/*", "max_colors": 26},
-      {"match": "*tiles/*", "max_colors": 12, "tile": 32},
-      {"match": "*portraits/*", "max_colors": 14},
-      {"match": "*effects/*", "max_colors": 12, "orphan_permille": 200},
-      {"match": "*shadows/*", "allow_partial_alpha": true},
-      {"match": "*captures/*", "scale": 3, "max_bad_cells": 4}
-    ]
-  }
-}
-```
-Once a family is approved, set its `orphan_permille` to the measured value + 1 so regressions show.
+- `compare_sheet.py` exits 1 when two options differ in under 1 % of their pixels (a near-twin is not a choice). Captions go in the owner's language. Grids of states (`--cols`), motion strips (`--strip`), reference columns (`--ref`), crops and the foot-line check (`--keep-rows`) are in the reference.
 
 ## When not to use
 - Recolors, faction colours, unit states, time of day by shader, palette remaps, blurry filtering in the engine → `gd-shaders`. This skill makes the source art those shaders multiply.
 - Choosing the art direction, or avoiding the genre's default look → `gd-originality`; this skill starts once the direction is chosen.
 - Whether a state, marker or HUD element reads for the player (colour-only cues, contrast, clutter) → `gd-ux-audit`.
-- How many assets the game needs, art budget, what to cut → `gd-production-plan`.
-- Testing a visual direction with players → `gd-prototype`, then `gd-playtest`.
-- Store page, capsule tests with strangers, the store's content survey as a launch task → `gd-go-to-market`; this skill keeps the per-asset records that survey needs.
+- How many assets the game needs, art budget, what to cut → `/gd-production-plan`.
+- Testing a visual direction with players → `gd-prototype`, then `/gd-playtest`.
+- Store page, capsule tests with strangers, the store's content survey as a launch task → `/gd-go-to-market`; this skill keeps the per-asset records that survey needs.
 - Painted, vector or 3D-shipped art: the review loop (sections 6-7) still applies; the grid rules do not.
 
 ## 1. Pick the route per asset family
@@ -181,14 +152,10 @@ What owners' words usually point to (check before changing anything):
 5. Package the method into a reusable skill only after the owner approves the result; record steps, thresholds and failure modes, nothing game-specific. Every agent keeps a friction log while it works (where the skill was missing, wrong or slow, and what got past it): [templates/friction-log.md](templates/friction-log.md).
 
 ## 8. AI images: licence chain and disclosure
-- Use only models or APIs whose terms allow commercial use of the output: open weights under Apache 2.0 or SDXL OpenRAIL++, or a paid API with written commercial terms. Use generally available models, not preview versions (their terms and indemnity often differ). Indemnity, where offered, usually covers raw output only; read what it covers.
-- Free chat or quota-based tools are for reference only unless the owner has recorded that their output may ship (and their terms allow it); until then nothing they make ships or enters the input chain (style sample, edit base) of an image that ships. An edit starts from the nearest ancestor inside the clean chain.
-- Order the image routes by cost: one already paid for (a tool included in a subscription, not billed per image) first; a per-image paid API only when that route is out of quota or its output fails, with a call cap, the cost stated before the run and a back-off on rate limits. Details: [references/routes.md](references/routes.md#licence-chain-and-records).
+Hard rules (the full chain, cost order and records: [references/routes.md](references/routes.md#licence-chain-and-records); steps of the AI route and its pixel fixer: [references/routes.md](references/routes.md)):
+- Ship only output of models or APIs whose terms allow commercial use (Apache 2.0, SDXL OpenRAIL++, or a paid API with written commercial terms). Free chat and quota tools are reference only until the owner records that their output may ship; nothing outside that clean chain enters the input of a shipped image.
 - Never put other games' art, game titles or living artists' names into prompts or reference inputs.
-- Write a declaration sidecar per AI image (model, version, date, prompt, input images, edits after) and keep the per-asset provenance table current.
-- Steam asks in its content survey about AI-generated content players will see, including store and marketing art; pixelizing or editing AI output does not remove the duty to declare. Other stores have their own rules: check them.
-- Re-read the provider terms when choosing a provider and again before the store page goes up.
-Steps of the AI route and its pixel fixer: [references/routes.md](references/routes.md).
+- A declaration sidecar per AI image and a current provenance table; the store's AI content survey covers in-game and store art, and pixelizing does not remove the duty to declare.
 
 ## 9. The agent's own anti-patterns
 | Anti-pattern | Instead |

@@ -1,6 +1,6 @@
 # Marketing plan — <Game name>
 
-> Updated: YYYY-MM-DD · Skill: `gd-go-to-market` · Stage: <n · name>
+> Updated: YYYY-MM-DD · Skill: `/gd-go-to-market` · Stage: <n · name>
 
 ## Positioning
 - **Hook (genre first):** 

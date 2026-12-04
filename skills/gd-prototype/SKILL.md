@@ -1,6 +1,6 @@
 ---
 name: gd-prototype
-description: Plan, build and judge a game prototype that answers one design question — prototype brief, timebox, throwaway vs keep, greybox, instrumenting, keep/kill/refactor criteria written before building, targeted self-test sessions, bot or simulation runs on the real rules, rule switches with a parity baseline, and the keep-means-rewrite rule. Use when the user wants to prototype a mechanic or core loop, "is this fun", "just get something playable", greybox or paper-prototype an idea, test a rule change in a living prototype, decide whether to keep or kill a prototype, or is in the Find the Fun stage. Not for the playtest plan with outside testers (gd-playtest) or the full spec of a validated feature (gd-feature-spec).
+description: Plans, builds and judges a prototype that answers one design question - brief, timebox, keep/kill criteria dated before building, greybox, self-tests, bots on the real rules, rule switches with a parity baseline. Use when the user wants to prototype a mechanic or core loop, find out by building whether it is fun, get something playable fast, change a rule in a living prototype, or decide keep or kill. Not for tests with outside players (gd-playtest) or the full spec (gd-feature-spec).
 ---
 
 # GD Prototype — answer one question, cheaply, then decide
@@ -10,7 +10,7 @@ The output of a prototype is a **decision** (keep / kill / refactor), not a prod
 Design dir convention: see `gd-core`. Stage context: `gd-pipeline` (this skill does the work of stage 2, Find the Fun, and the prototype parts of stage 3, Validate).
 
 ## When not to use
-- Playtests with other people (plan, criteria, tester types, triage) → `gd-playtest`.
+- Playtests with other people (plan, criteria, tester types, triage) → `/gd-playtest`.
 - A feature that already passed its prototype and needs a buildable spec → `gd-feature-spec`.
 - Tuning numbers in an economy model → `gd-economy-balance` (this skill only says when a bot run is the right test).
 
@@ -64,4 +64,4 @@ Exception to the rewrite rule: a deliberately throwaway web or desktop build may
 - The question decides the scope. A feature that does not serve the question is cut; when unsure, the default answer is cut.
 - Feature triage while building: does the loop work without it? → later. Would a tester notice it missing? → if not, cut. Under 30 minutes and needed for the question? → do it.
 - Polish hides problems. No final art, no juice, no menus until the verb proves itself.
-- One outside player without coaching tells you more than an hour of self-play. Do it as soon as the loop runs end to end (`gd-playtest`).
+- One outside player without coaching tells you more than an hour of self-play. Do it as soon as the loop runs end to end (`/gd-playtest`).

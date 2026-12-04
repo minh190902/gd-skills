@@ -1,6 +1,6 @@
 ---
 name: gd-narrative-design
-description: Narrative design for branching, consequence-driven games — choice & consequence tables, flag payoff audits, character arcs, chapter/quest structure, ludonarrative and agency checks. Use when structuring or reviewing dialogue (when the main worry is that the lines or names sound generic, use gd-originality for their content), adding choices, planning story or character arcs, checking "do our choices matter", designing quests/events, or before/after editing .dialogue files. Includes dialogue_audit.py for Godot Nathan Hoad Dialogue Manager (unused flags, unreachable branches, broken jumps, orphan titles).
+description: Narrative systems for branching games - choice and consequence tables, flag payoffs, character arcs, chapter and quest structure, agency checks - plus dialogue_audit.py for Godot Dialogue Manager files and story flags (unused flags, broken jumps, unreachable branches). Use when adding choices, planning story or arcs, designing quests or events, asking whether choices matter, or before and after editing .dialogue files. Not for the wording of lines or names (gd-originality).
 ---
 
 # GD Narrative Design
@@ -19,7 +19,7 @@ python -I <skill_dir>/scripts/dialogue_audit.py <game_root>                 # ev
 python -I <skill_dir>/scripts/dialogue_audit.py <game_root> --stage stage_3 # choice table for files whose name contains "stage_3"
 python -I <skill_dir>/scripts/dialogue_audit.py <game_root> --json          # for further processing
 ```
-The report includes:
+Run the script before reading dialogue files: it finds the lines worth opening. When working on one chapter, pass `--stage` so the choice table covers only its files; read the whole story only for a whole-game audit. The report includes:
 - Flags that are set but never read: consequences that are never paid off, possibly a *choice illusion*.
 - Flags that are read but never set: unreachable branches, or a typo in the name.
 - Jumps to titles that do not exist.

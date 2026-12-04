@@ -1,6 +1,6 @@
 ---
 name: gd-pipeline
-description: Studio pipeline and step-by-step guide for making a game from idea to launch — 10 stages with written gates (Spark, Concept, Find the Fun, Validate, Pre-production, Vertical Slice, Production, Alpha, Beta, Launch), plus commercial and business tracks. Use when the user asks "what should I do next", "guide me", "how do studios do this", "are we doing it right", "what step are we missing", "is it time to start coding / make art / open a Steam page", when they are new to game development, when work seems to jump ahead of the current stage (writing lots of content or code before the core loop is validated), when closing a milestone (gate review), or when a game has no docs/design/ROADMAP.md yet.
+description: Producer's guide from idea to launch - 10 stages with written gates, commercial and business tracks, stage debt, one next step at a time for beginners. Use when the user asks what to do next or how studios do it, is new to game development, closes a milestone (gate review), starts work that belongs to a later stage (content or art before the core loop is validated), or the game has no docs/design/ROADMAP.md. Not for session bookkeeping (gd-status), confusion (gd-unstuck), or store page, wishlist and launch questions (/gd-go-to-market).
 ---
 
 # GD Pipeline — the studio process, one step at a time
@@ -12,6 +12,7 @@ Design dir convention: see `gd-core`. This skill owns `<design_dir>/ROADMAP.md` 
 ## When not to use
 - Session start/end bookkeeping (STATE.md, drift) → `gd-status`.
 - Doing the work of a step (prototype, spec, playtest, plan) → the specialist skill in §6; come back here to tick the gate.
+- A question inside a track (when to open the store page, wishlists, price, publisher, a time estimate, budget) → `/gd-go-to-market` or `/gd-production-plan`. They are manual skills: open the skill's SKILL.md and follow it. This skill only places the track on the stages.
 
 ## 1. The 10 stages (detail and gate criteria: [references/stages.md](references/stages.md))
 
@@ -29,8 +30,8 @@ Design dir convention: see `gd-core`. This skill owns `<design_dir>/ROADMAP.md` 
 | 9 | Launch | Ship, support, learn | ongoing |
 
 Two tracks run **in parallel** with the stages (detail in stages.md §Tracks):
-- **Commercial track:** positioning → hook test → community → store page → wishlists → demo/festival → launch. Owned by `gd-go-to-market`.
-- **Business track:** name and trademark, store account and tax, budget, publisher decision, legal disclosures. Owned by `gd-go-to-market` (§F) and `gd-production-plan` (budget).
+- **Commercial track:** positioning → hook test → community → store page → wishlists → demo/festival → launch. Owned by `/gd-go-to-market`.
+- **Business track:** name and trademark, store account and tax, budget, publisher decision, legal disclosures. Owned by `/gd-go-to-market` (§F) and `/gd-production-plan` (budget).
 
 **The current stage is the first stage whose gate has not passed.** Work that belongs to a later stage may exist; it is recorded as *stage debt* (§5), not as progress.
 
@@ -38,7 +39,7 @@ Two tracks run **in parallel** with the stages (detail in stages.md §Tracks):
 
 Use when the user asks what to do, seems lost about the process, or says they are new.
 
-1. Read `ROADMAP.md`, `STATE.md`, `PROJECT.md`. No ROADMAP → run Workflow D first.
+1. Read `STATE.md` and the current stage's block of `ROADMAP.md` (gate items, debt); `PROJECT.md` only for what the step needs. No ROADMAP → run Workflow D first.
 2. Find the current stage and the **first unchecked gate item** of that stage (or of the parallel tracks due at this stage).
 3. Turn it into **one** step a beginner can finish in 1–3 work sessions. If it is bigger, split it and give only the first piece.
 4. Answer in this shape (in the user's language, plain words, each jargon term explained once in brackets; glossary: [references/glossary.md](references/glossary.md)):
@@ -104,14 +105,14 @@ Exceptions that are fine early: a short moodboard or art test (helps the hook te
 
 | Stage | Main skills |
 |---|---|
-| 0 Spark, 1 Concept | `gd-core` (§5–6 pillars, 1-pager, idea scoring), `gd-game-analysis` (competitors), `gd-go-to-market` (positioning, market check) |
+| 0 Spark, 1 Concept | `gd-core` (§5–6 pillars, 1-pager, idea scoring), `/gd-game-analysis` (competitors), `/gd-go-to-market` (positioning, market check) |
 | 2 Find the Fun | `gd-prototype` (brief, keep/kill criteria, self-test log, bots), `gd-feature-spec` (1-page minimal spec), `gd-design-review`, `gd-economy-balance` (rough numbers) |
-| 3 Validate | `gd-playtest` (plan with go/no-go criteria dated before testing, process results), `gd-prototype` (the build strangers play), `gd-ux-audit` |
-| 4 Pre-production | `gd-production-plan`, `gd-feature-spec`, `gd-feature-audit` (cut systems), `gd-pacing-progression`, `gd-narrative-design`, `gd-go-to-market` (name, store prep) |
-| 5 Vertical Slice | `gd-production-plan` (measure real unit cost, re-estimate), `gd-go-to-market` (store page, trailer), `gd-playtest` |
-| 6 Production | `gd-status` every session, `gd-design-review` for every change, specialist skills per system, `gd-playtest` each milestone |
-| 7 Alpha, 8 Beta | `gd-playtest`, `gd-ux-audit`, `gd-economy-balance`, `gd-pacing-progression`, `gd-go-to-market` (demo, festival, launch plan) |
-| 9 Launch | `gd-go-to-market` (launch week), `gd-playtest` (review triage), postmortem in DECISIONS/STATE |
+| 3 Validate | `/gd-playtest` (plan with go/no-go criteria dated before testing, process results), `gd-prototype` (the build strangers play), `gd-ux-audit` |
+| 4 Pre-production | `/gd-production-plan`, `gd-feature-spec`, `/gd-feature-audit` (cut systems), `gd-pacing-progression`, `gd-narrative-design`, `/gd-go-to-market` (name, store prep) |
+| 5 Vertical Slice | `/gd-production-plan` (measure real unit cost, re-estimate), `/gd-go-to-market` (store page, trailer), `/gd-playtest` |
+| 6 Production | `gd-status` every session, `gd-design-review` for every change, specialist skills per system, `/gd-playtest` each milestone |
+| 7 Alpha, 8 Beta | `/gd-playtest`, `gd-ux-audit`, `gd-economy-balance`, `gd-pacing-progression`, `/gd-go-to-market` (demo, festival, launch plan) |
+| 9 Launch | `/gd-go-to-market` (launch week), `/gd-playtest` (review triage), postmortem in DECISIONS/STATE |
 | Any, when lost | `gd-unstuck` |
 
 ## 7. Solo-developer rules
@@ -119,6 +120,6 @@ Exceptions that are fine early: a short moodboard or art test (helps the hook te
 - **Time-box every stage** (the lengths in §1). Running far over is a signal for the gate review, not for working harder.
 - **Fun before content, content before polish, polish before marketing push** — but marketing *preparation* starts at Concept.
 - **The prototype is disposable.** Its code and content are not production assets unless deliberately promoted.
-- **Measure, then estimate.** Real unit costs come from the vertical slice; estimates before it are guesses (`gd-production-plan`).
+- **Measure, then estimate.** Real unit costs come from the vertical slice; estimates before it are guesses (`/gd-production-plan`).
 - **Strangers, not friends, validate.** Friends and family are fine for "does it run"; they cannot tell you whether someone would pay.
 - **Re-check the gates of earlier stages whenever the core loop changes.** A redesign of the core after Validate means Validate must run again.

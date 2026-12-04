@@ -1,6 +1,6 @@
 # gd-skills — Game Design Skills for Claude Code
 
-[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.6.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.8.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A set of 19 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
@@ -16,27 +16,46 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 
 ## Skills
 
-| Skill | Use when |
-|---|---|
-| `gd-pipeline` | "What do I do next?", "guide me", are we doing it right: stage, gates, one step at a time (ROADMAP.md) |
-| `gd-core` | General design questions; setting up a design dir for a new game; routing to other skills |
-| `gd-status` | Start/end of a session: "where are we, what's next" (STATE.md) |
-| `gd-design-review` | **Every time an idea comes up**: checks impact and conflicts, raises objections with severity |
-| `gd-unstuck` | When confused: splits the problem, finds the blocking decision, picks the next step |
-| `gd-prototype` | "Is it fun?": one-question prototype, keep/kill criteria written first, targeted self-tests, bots for balance |
-| `gd-feature-spec` | Writing a spec before coding |
-| `gd-feature-audit` | Keep, merge or cut features; overlap matrix |
-| `gd-narrative-design` | Choice and consequence, flag payoffs, character arcs |
-| `gd-economy-balance` | Sources/sinks, value curves, economy simulation |
-| `gd-pacing-progression` | Pacing, unlock schedule, FTUE |
-| `gd-ux-audit` | Screen audits, S1–S4 severity |
-| `gd-originality` | A creative choice left open (twist, names, setting detail, art, game text), "too generic": name the default, keep conventions, log the moves (ORIGINALITY.md) |
-| `gd-shaders` | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
-| `gd-pixel-art` | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, AI licence and disclosure records |
-| `gd-playtest` | Test plans, result triage, decision log |
-| `gd-game-analysis` | Deconstructing reference games and extracting action items |
-| `gd-production-plan` | Scope, time estimates, milestones, cut list, risks, budget |
-| `gd-go-to-market` | Positioning, Steam page, wishlists, demo/festival, launch, publisher, business setup |
+**Auto** skills load when the request matches their description. **Manual** skills (written `/gd-x`) are milestone work: their description stays out of the agent's context, so they never start on a loose match. Type the command (`/gd-skills:gd-x` from the plugin, `$gd-x` in Codex), or ask for that work plainly: the rules block tells the agent to open the skill and follow it, and to only name the command when the skill is a possible next step.
+
+**Orchestration and status**
+
+| Skill | Loads | Use when |
+|---|---|---|
+| `gd-core` | auto | General design questions; setting up a design dir for a new game; routing to other skills |
+| `gd-pipeline` | auto | "What do I do next?", "guide me", are we doing it right: stage, gates, one step at a time (ROADMAP.md) |
+| `gd-status` | auto | Start/end of a session: "where are we, what's next" (STATE.md) |
+| `gd-unstuck` | auto | When confused: splits the problem, finds the blocking decision, picks the next step |
+
+**Design and creative**
+
+| Skill | Loads | Use when |
+|---|---|---|
+| `gd-design-review` | auto | **Every time an idea comes up**: checks impact and conflicts, raises objections with severity |
+| `gd-prototype` | auto | "Is it fun?": one-question prototype, keep/kill criteria written first, targeted self-tests, bots for balance |
+| `gd-feature-spec` | auto | Writing a spec before coding |
+| `gd-originality` | auto | A creative choice left open (twist, names, setting detail, art, game text), "too generic": name the default, keep conventions, log the moves (ORIGINALITY.md) |
+| `gd-narrative-design` | auto | Choice and consequence, flag payoffs, character arcs |
+| `gd-economy-balance` | auto | Sources/sinks, value curves, economy simulation |
+| `gd-pacing-progression` | auto | Pacing, unlock schedule, FTUE |
+| `/gd-game-analysis` | manual | Deconstructing reference games and extracting action items |
+
+**Technical and audits**
+
+| Skill | Loads | Use when |
+|---|---|---|
+| `gd-shaders` | auto | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
+| `gd-pixel-art` | auto | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, AI licence and disclosure records |
+| `gd-ux-audit` | auto | Screen audits, S1–S4 severity |
+| `/gd-feature-audit` | manual | Keep, merge or cut features; overlap matrix |
+| `/gd-playtest` | manual | Test plans, result triage, decision log |
+
+**Production and launch**
+
+| Skill | Loads | Use when |
+|---|---|---|
+| `/gd-production-plan` | manual | Scope, time estimates, milestones, cut list, risks, budget |
+| `/gd-go-to-market` | manual | Positioning, Steam page, wishlists, demo/festival, launch, publisher, business setup |
 
 ## Installation
 
@@ -58,7 +77,18 @@ python gd-skills/tools/install.py --target <game_repo> --init <game_dir>
 - `--target`: the repo receiving the skills, copied to `<repo>/.claude/skills/gd-*`.
 - `--init`: creates `<game_dir>/docs/design/` from the templates (without overwriting existing files) and inserts the rules block into the repo's `CLAUDE.md`.
 - `--global`: installs into `~/.claude/skills/` for use in every project.
-- `--dry-run`: only prints what would be done.
+- `--profile full|coding|design|launch`: installs one group of skills (default `full`). Fewer skills means fewer descriptions in the agent's context at every session start. `gd-*` folders outside the profile are removed, and the rules block keeps only the lines whose skills are installed; rerun with another profile to switch.
+
+  | Profile | Skills |
+  |---|---|
+  | `full` | all 19 |
+  | `coding` | core, status, design-review, unstuck, prototype, feature-spec, originality, shaders, pixel-art |
+  | `design` | `coding` + pipeline, narrative-design, economy-balance, pacing-progression, ux-audit |
+  | `launch` | core, status, `/gd-feature-audit`, ux-audit, `/gd-playtest`, `/gd-production-plan`, `/gd-go-to-market` |
+- `--agents`: also copies the skills to `<repo>/.agents/skills/` (see [Other agents](#other-agents)).
+- `--dry-run`: only prints what would be done (copies, removals, files created).
+
+`--init` also creates `<repo>/.claude/settings.json` when there is none, denying reads of engine caches and build output (`.godot/`, `*.import`, `*.uid`, Unity `Library/`, `Temp/`, `Builds/`). Images and audio stay readable for art, VFX and audio work. An existing `settings.json` is never changed; the installer prints the rules to add by hand.
 
 **Updating:** `git pull`, then rerun the same command. The `gd-*` folders are fully replaced; your design docs are kept intact.
 
@@ -108,6 +138,10 @@ python -I skills/gd-pixel-art/scripts/pixel_check.py <art_or_captures>... [--sca
 # Lettered comparison sheet of art options at whole-number zooms (writes a PNG); assets x states grid, frame strips
 python -I skills/gd-pixel-art/scripts/compare_sheet.py sheet.png now.png a.png b.png [--zoom 1,2,3] [--diff] [--keep-rows N] [--cols N | --strip W] [--ref IMG] [--append IMG] [--caption A=TEXT --font F.ttf] [--row-caption R=TEXT] [--crop X0,Y0,X1,Y1]
 ```
+State changed through a signal, an event bus or a shared resource is invisible to `system_map.py`. Mark it in the file that does the change, one comment per line: `# @gd-writes: GameState.gold, reputation` (GDScript) or `// @gd-reads: GameState.day` (TypeScript / JavaScript). The file's system then counts as a writer or reader; a misspelt name is reported with its path and line. Details: `skills/gd-design-review/references/system-map.md`.
+
+The skills read scripts and indexes before whole files: `docs_check.py` before STATE and ROADMAP, the DECISIONS index before its entries, `system_map.py --impact` before SYSTEMS.md, `moves_log.py list --kind` before ORIGINALITY.md.
+
 Every script takes `--json` and exits 0 (ok), 1 (problems found; some only with `--strict`), 2 (target missing or wrong kind), so they can run in pre-commit hooks and CI.
 The scripts are regex-based, not full parsers: treat their output as evidence to check, not as ground truth. Limitations are documented in each script's docstring.
 
@@ -116,8 +150,8 @@ The scripts are regex-based, not full parsers: treat their output as evidence to
 - *"I want to add a troop morale system that lowers loyalty after a defeat."* → `gd-design-review` lists every system writing/reading `loyalty`, flags conflicts with other systems that also touch loyalty, raises 🔴/🟠/🟡 objections and concludes Go / Park / Reject.
 - *"I'm so confused, I don't know whether to do combat or story first."* → `gd-unstuck`.
 - *"I've never made a game. What do I do next?"* → `gd-pipeline` finds the stage from ROADMAP.md and answers with one step: why, how, done when.
-- *"How long will this take me alone?"* → `gd-production-plan`.
-- *"When should I open the Steam page?"* → `gd-go-to-market`.
+- *"How long will this take me alone?"* → type `/gd-production-plan` (a manual skill; the agent names it).
+- *"When should I open the Steam page?"* → type `/gd-go-to-market`.
 - *"Let's continue."* → `gd-status` reads STATE.md, compares it with git, and suggests the next task.
 - *"Do the player's choices actually matter?"* → `gd-narrative-design`, workflow B.
 - *"The houses look like they float and the new trees look pasted on."* → `gd-pixel-art` checks ground contact and the approved siblings' shading, runs `pixel_check.py`, and shows the owner a lettered sheet.
@@ -126,6 +160,11 @@ The scripts are regex-based, not full parsers: treat their output as evidence to
 ## Other agents
 
 The skills are plain `SKILL.md` folders (the Agent Skills format), so other agents load them too. `install.py --agents` also copies them to `<repo>/.agents/skills/`, the shared folder read by Codex, Gemini CLI, Antigravity, GitHub Copilot and Cursor. Other per-agent folders: Cursor `.cursor/skills/`, Windsurf `.windsurf/skills/`, Cline `.cline/skills/`, Kiro `.kiro/skills/`, Copilot `.github/skills/`; Claude Code `.claude/skills/`. Keep one rules file (`AGENTS.md`, imported by `CLAUDE.md`) so every agent follows the same workflow.
+
+Manual skills by agent:
+- **Claude Code** and **Antigravity** read `disable-model-invocation: true` in `SKILL.md`: the description is not loaded and the user starts the skill with `/gd-x`.
+- **Codex** reads `agents/openai.yaml` in each manual skill (`policy: allow_implicit_invocation: false`): the user starts it with `$gd-x`.
+- **Gemini CLI** and the others load every skill they find; to keep milestone skills out of the context, install a smaller `--profile`.
 
 ## Engine skills (complementary)
 

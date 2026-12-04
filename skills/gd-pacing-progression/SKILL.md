@@ -1,6 +1,6 @@
 ---
 name: gd-pacing-progression
-description: Pacing, progression and onboarding design — level/stage tension maps, complexity curve (when each mechanic or system is introduced), difficulty curve, emotion arc across a chapter, FTUE/tutorial flow, unlock schedules, session length. Use when planning a new chapter or batch of levels, deciding when to unlock a system, designing or reviewing the tutorial or first 15 minutes, "the mid-game is boring", "too much at once", "players quit early", or reordering content.
+description: Pacing and progression - tension maps, complexity curve (when each mechanic arrives), difficulty curve, emotion arc, tutorial and first 15 minutes, unlock schedule, session length. Use when planning a chapter or a batch of levels, deciding when to unlock a system, designing the tutorial, or when the mid-game drags, too much arrives at once or players quit early. Not for the numbers themselves (gd-economy-balance).
 ---
 
 # GD Pacing & Progression

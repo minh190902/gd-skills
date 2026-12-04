@@ -1,6 +1,6 @@
 ---
 name: gd-status
-description: Project compass — know where a game project stands and keep it written down. Use at the START of a work session ("let's continue", "what should we do today", "where are we", "where were we"; in any language), at the END of a session or after finishing a task, when switching tasks, when the user asks what's done/next/blocked, or when progress docs look stale compared to git history. Maintains docs/design/STATE.md as the single one-page source of truth.
+description: Project compass that keeps docs/design/STATE.md as the one-page truth of where the game stands. Use at the start of a session ("let's continue", "where are we", "where were we"), at the end of a session or task, when switching tasks, or when docs look stale against git (any language). Not for the next pipeline step of a beginner (gd-pipeline) or for confusion (gd-unstuck).
 ---
 
 # GD Status — project compass
@@ -20,8 +20,8 @@ The problem to avoid: after a few weeks you no longer know where you are, and th
 - The user is overwhelmed and needs untangling → `gd-unstuck`.
 
 ## Start of session — "where are we?"
-1. Read STATE.md, PROJECT.md and ROADMAP.md (no ROADMAP → offer `gd-pipeline` Workflow D).
-2. Check for **drift**: run `git log --since=<STATE's last-updated date>` and `git status`. Are there commits or changes not recorded in STATE? Any changes outside the current focus?
+1. Read STATE.md, and from ROADMAP.md only the current stage's block and "Pending decisions" (no ROADMAP → offer `gd-pipeline` Workflow D). Open PROJECT.md only when a design question comes up. Run `docs_check.py` (gd-core) first: it reports STATE/ROADMAP/decision-index drift in a few lines.
+2. Check for **drift**: run `git log --oneline --since=<STATE's last-updated date>` and `git status --short`. Are there commits or changes not recorded in STATE? Any changes outside the current focus?
 3. Answer in ≤ 8 lines:
    - **Stage:** … · **Milestone:** … · **Focus:** …
    - **Last time:** …

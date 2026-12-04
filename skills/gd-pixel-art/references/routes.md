@@ -85,6 +85,9 @@ A base plus parts that vary (a face plus headwear and beard, a unit plus weapon 
 - **Records:** the provenance table and a declaration sidecar per AI image ([templates/asset-provenance.md](../templates/asset-provenance.md)); small thumbnails of the AI originals in the repo as evidence, big raw files in the external store.
 - **Disclosure:** Steam's content survey covers AI-generated content players see in the game and in store and marketing art; editing or pixelizing does not remove it. Declare per the store's current form; re-read before the store page opens. Some providers embed invisible watermarks; disclosure keeps you within use policies that forbid passing AI output off as human-made.
 - **Secrets:** API keys outside the repo (an ignored config folder or environment), never printed in logs; log the cost of each run.
+- **Model versions:** use generally available models, not preview versions (their terms and indemnity often differ).
+- **Edits** start from the nearest ancestor inside the clean chain, never from a reference-only image.
+- **Re-read the terms** when choosing a provider and again before the store page goes up. Other stores than Steam have their own disclosure rules: check them.
 - A game may decide to keep some media human-made (for example text and music); write that in the art rules so the agent does not drift.
 
 ## Bake chain hygiene

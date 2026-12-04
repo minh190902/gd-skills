@@ -1,6 +1,7 @@
 ---
 name: gd-production-plan
-description: Production planning for small and solo game teams — scope inventory (count every level, character, event, enemy, screen, asset, line), time estimates from measured unit costs, milestones, MoSCoW cut list, risk register, money budget and runway, and re-estimation at every gate. Use when the user asks "how long will this take", "is this scope realistic", "can I finish this alone", "plan the milestones", "what should we cut", when entering Pre-production or finishing a Vertical Slice, when milestones slip, or when the design keeps adding content without anyone counting the cost.
+description: Production planning for solo and small teams - scope inventory, estimates from measured unit costs, milestones, MoSCoW cut list, risk register, budget and runway, re-estimation at each gate. Use when the user asks how long it will take, whether the scope is realistic or what to cut, plans milestones, enters Pre-production, closes a Vertical Slice, or milestones slip.
+disable-model-invocation: true
 ---
 
 # GD Production Plan — can we actually build this?
@@ -11,7 +12,7 @@ Principle: **an estimate without a measured unit cost is a guess.** Label every 
 
 ## When not to use
 - Which stage the project is in and what its gate needs → `gd-pipeline`.
-- Whether a single feature is worth keeping → `gd-feature-audit`.
+- Whether a single feature is worth keeping → `/gd-feature-audit`.
 
 ## Workflow A — Scope inventory
 1. Read the design docs and list every **content unit type**: levels/maps, encounters/waves, enemy types, characters, events/storylets, dialogue lines or words, items, UI screens, systems, art assets (by kind), animations, music tracks, SFX, tutorial steps, localization words.
@@ -32,7 +33,7 @@ Principle: **an estimate without a measured unit cost is a guess.** Label every 
 
 ## Workflow C — Cut until it fits
 When the estimate exceeds the budget:
-1. Cut Could items first, then reduce **counts** of the biggest unit types (fewer levels with more reuse beats fewer systems), then simplify systems, then cut whole systems (`gd-feature-audit`).
+1. Cut Could items first, then reduce **counts** of the biggest unit types (fewer levels with more reuse beats fewer systems), then simplify systems, then cut whole systems (`/gd-feature-audit`).
 2. Never cut what the pillars and the validated core loop depend on; cut breadth before depth.
 3. Quick triage for each remaining item, in order: does the core loop work without it? → move it later. Would a player notice it missing? → if not, cut. When unsure, the default answer is cut.
 3. Prefer reuse multipliers: systemic content (procedural, rule-driven events, combinable parts) over hand-authored content when the team is one person.
@@ -42,7 +43,7 @@ When the estimate exceeds the budget:
 ## Workflow D — Milestones
 1. Milestones of 2–6 weeks. Each ends with a **playable build** and a short playtest; name each by what the player can do ("I can play chapter 1 end to end"), not by tasks.
 2. Order: riskiest and most-shared work first; content that depends on unsettled systems last.
-3. Map milestones onto the pipeline stages (`gd-pipeline`) and the commercial track dates (store page, festivals, launch window from `gd-go-to-market`).
+3. Map milestones onto the pipeline stages (`gd-pipeline`) and the commercial track dates (store page, festivals, launch window from `/gd-go-to-market`).
 4. Keep at most the current and next milestone detailed; later ones stay coarse.
 
 ## Workflow E — Risk register

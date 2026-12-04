@@ -1,6 +1,6 @@
 ---
 name: gd-unstuck
-description: Help the user when they feel confused, overwhelmed or stuck on game design or project direction — untangle a messy set of questions into facts to look up, decisions to make and worries to park, find the one blocking decision, recommend, and give the next small step. Use when the user says they are "confused", "lost", "don't know where to start", "it's all a mess", "I don't get why" (in any language), asks many tangled questions at once, contradicts earlier ideas, or seems lost about how systems fit together.
+description: Untangles a user who is confused, overwhelmed or stuck on game design or direction - sorts the brain dump into facts, decisions, settled items and worries, finds the one blocking decision, recommends, gives one small next step. Use when the user says they are confused, lost or overwhelmed or that it is all a mess (any language), asks many tangled questions at once, or contradicts earlier decisions. Not for one clear idea (gd-design-review) or a calm "what next" (gd-pipeline).
 ---
 
 # GD Unstuck — untangling
@@ -21,7 +21,7 @@ When confused, the user does not need more information; they need to **hold fewe
    |---|---|
    | ❓ **Fact to look up** | Look it up right away (code, `system_map.py`, docs) and answer with evidence |
    | ⚖ **Decision to make** | Group them, then find the decision blocking the others (step 4) |
-   | ✅ **Already decided** | Quote the matching entry in DECISIONS.md, restate it, no need to rethink |
+   | ✅ **Already decided** | Find it in the DECISIONS.md index, open that one entry, quote and restate it, no need to rethink |
    | 🅿 **Worry about the future** | Put it in the parking lot in STATE.md |
    | 🚫 **Not a problem** | Briefly explain why |
 

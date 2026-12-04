@@ -1,15 +1,15 @@
 <!-- gd-skills:begin -->
 ## Game design workflow (gd-* skills)
 
-Design docs for this game: `{{DESIGN_DIR}}` (PROJECT, STATE, ROADMAP, DECISIONS, SYSTEMS, gd.config.json).
+Design docs: `{{DESIGN_DIR}}` (PROJECT, STATE, ROADMAP, DECISIONS, SYSTEMS, gd.config.json). Read them script first and index first (`gd-core` §1); never load DECISIONS.md or SYSTEMS.md whole.
 
-0. Know the pipeline stage (`{{DESIGN_DIR}}/ROADMAP.md`, skill `gd-pipeline`). When the user asks what to do next or is new to game development, give one step at a time (stage, next step, why, how, done when). Work that belongs to a later stage is flagged and, if the user still wants it, logged as stage debt.
-1. Start of a design/gameplay session: read `{{DESIGN_DIR}}/STATE.md` (skill `gd-status`); report drift between git and STATE.
-2. The user proposes an idea or a gameplay/story/system change → run `gd-design-review` before writing code. Challenge with evidence and never agree by default. The user decides; record the decision in DECISIONS.md.
-3. The user is confused or overwhelmed → `gd-unstuck`.
-4. Before changing code that writes shared state (see "Danger zones" in SYSTEMS.md) → run `system_map.py --impact` and check every reader.
-5. After editing dialogue → run `dialogue_audit.py`; leave no broken jumps and no new read-but-never-set flags.
-6. End of a session or task → update STATE.md, tick finished gate items in ROADMAP.md (and DECISIONS / SYSTEMS when they changed), then run `docs_check.py` (gd-core). New ideas that come up mid-task go to the parking lot.
-7. Prototyping or asking "is it fun" → `gd-prototype`: one question, keep/kill criteria written and dated before building. Decisions the user must make → decision cards (gd-core references/decision-cards.md), recorded in ROADMAP "Pending decisions".
-8. A creative choice is left open (twist, names, setting detail, art direction, asset subject, game text) → `gd-originality`: name the default, move away for a reason from this game, keep player-facing conventions, and check and log the move in `{{DESIGN_DIR}}/ORIGINALITY.md` with `moves_log.py`.
+- Session start → `gd-status` (`{{DESIGN_DIR}}/STATE.md`, drift against git). Session or task end → update STATE.md and the gate items in `{{DESIGN_DIR}}/ROADMAP.md`, run `docs_check.py`; mid-task ideas go to the parking lot.
+- "What next", new to game dev, work ahead of the stage → `gd-pipeline`, one step at a time; later-stage work is logged as stage debt.
+- An idea or a gameplay/story/system change → `gd-design-review` before code. Challenge with evidence, the user decides, record it in DECISIONS.md.
+- Before changing code that writes shared state (SYSTEMS.md danger zones) → `system_map.py --impact` (`gd-design-review`), check every reader.
+- After editing dialogue → `dialogue_audit.py` (`gd-narrative-design`): no broken jumps, no new read-but-never-set flags.
+- Confused or overwhelmed → `gd-unstuck`.
+- Prototype or "is it fun" → `gd-prototype`: one question, keep/kill criteria dated before building.
+- A creative choice left open (twist, names, setting detail, art direction, game text) → `gd-originality`: name the default, move away for a reason from this game, log it with `moves_log.py`.
+- Manual skills (never loaded on a loose match; when the request clearly asks for that work, open the skill's SKILL.md and follow it, else name the command): `/gd-feature-audit`, `/gd-playtest`, `/gd-game-analysis`, `/gd-production-plan`, `/gd-go-to-market`.
 <!-- gd-skills:end -->

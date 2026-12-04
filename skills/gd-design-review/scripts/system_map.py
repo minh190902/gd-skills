@@ -35,6 +35,12 @@ TypeScript/JavaScript: an owner is an interface, type or class name, mapped to t
   "state_aliases": {"GameState": ["state", "this.state"]}. Instance owners match `<anything>.<field>`.
   A system is one source file (*.test.* / *.spec.* files are skipped); calls follow function names
   that are unique across the project.
+Annotations: state changed through a signal, an event bus or a shared resource is invisible to the
+  regex. Mark it in the file that does the change, one comment per line, in any position:
+    # @gd-writes: GameState.gold, reputation        (GDScript)
+    // @gd-reads: GameState.day                     (TypeScript / JavaScript)
+  Names are state variables, with or without the owner prefix. An annotated write counts as a direct
+  write of the file's system. A name that is not a state variable is reported as a note with path:line.
 Heuristic (regex, not a parser): an instance field name shared with another class can create false
 edges. Treat output as evidence to verify, not truth.
 """
@@ -57,6 +63,33 @@ RE_TYPED_VAR = re.compile(r"^(?:@export[^\n]*?\s)?var\s+\w+\s*:\s*(?:Array\[)?([
 RE_TYPED_VAR_NAME = re.compile(r"^(?:@export[^\n]*?\s)?var\s+(\w+)\s*:\s*([A-Z]\w*)", re.M)
 RE_ANNOT = re.compile(r"(?<![\w.])([a-z_]\w*)\s*:\s*([A-Z]\w*)\b(?!\s*\()")       # b: BattleState
 RE_NEW = re.compile(r"(?<![\w.])([a-z_]\w*)\s*:?=\s*([A-Z]\w*)\.new\(")           # b := BattleState.new()
+
+
+RE_GD_ANNOT = re.compile(r"(?:#|//)\s*@gd-(writes|reads)\s*:\s*([^\n]*)")
+
+
+def read_annotations(raw):
+    """[(kind, name, line)] from `# @gd-writes: a, B.c` / `// @gd-reads: d` comments in the raw source."""
+    out = []
+    for m in RE_GD_ANNOT.finditer(raw):
+        line = raw.count("\n", 0, m.start()) + 1
+        out += [(m.group(1), n.strip(), line) for n in m.group(2).split(",") if n.strip()]
+    return out
+
+
+def apply_annotations(ann, sysname, state, writes, reads, direct_w, notes):
+    for rel, items in sorted(ann.items()):
+        s = sysname[rel]
+        for kind, name, line in items:
+            v = name.split(".")[-1]
+            if v not in state:
+                notes.append(f"{rel}:{line}: @gd-{kind} names `{name}`, which is not a state variable "
+                             "(check the spelling or state_owners)")
+            elif kind == "writes":
+                writes[s].add(v)
+                direct_w[s].add(v)
+            else:
+                reads[s].add(v)
 
 
 def load_config(root, path):
@@ -104,12 +137,15 @@ def autoloads(root):
 def build(root, cfg):
     ignore = set(cfg.get("ignore_dirs", ["addons", ".godot", "test", "tests"]))
     auto = autoloads(root)
-    texts, sysname, classes = {}, {}, {}
+    texts, sysname, classes, ann = {}, {}, {}, {}
     for p in root.rglob("*.gd"):
         rel = p.relative_to(root).as_posix()
         if ignore & set(rel.split("/")[:-1]):
             continue
-        t = strip_comments(p.read_text(encoding="utf-8", errors="ignore"))
+        raw = p.read_text(encoding="utf-8", errors="ignore")
+        if "@gd-" in raw:
+            ann[rel] = read_annotations(raw)
+        t = strip_comments(raw)
         texts[rel] = t
         cn = re.search(r"^class_name\s+(\w+)", t, re.M)
         if cn:
@@ -245,6 +281,7 @@ def build(root, cfg):
             if (cls, m) in fn:
                 writes[name] |= fn[(cls, m)][0]
                 reads[name] |= fn[(cls, m)][1]
+    apply_annotations(ann, sysname, state, writes, reads, direct_w, notes)
     for s in list(writes):
         reads[s] -= writes[s]
     systems = {s for s in writes.keys() | reads.keys() if not is_save(s)}
@@ -316,14 +353,17 @@ def detect_language(root, cfg):
 
 def build_ts(root, cfg):
     ignore = set(cfg.get("ignore_dirs", ["test", "tests"])) | {"node_modules", "dist", "build", ".git"}
-    texts, sysname = {}, {}
+    texts, sysname, ann = {}, {}, {}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in ignore and not d.startswith("."))
         for name in sorted(filenames):
             p = Path(dirpath) / name
             if p.suffix in TS_EXT and not TS_SKIP_FILE.search(name):
                 rel = p.relative_to(root).as_posix()
-                texts[rel] = ts_strip_comments(p.read_text(encoding="utf-8", errors="ignore"))
+                raw = p.read_text(encoding="utf-8", errors="ignore")
+                if "@gd-" in raw:
+                    ann[rel] = read_annotations(raw)
+                texts[rel] = ts_strip_comments(raw)
     stems = defaultdict(list)
     for rel in texts:
         stems[Path(rel).stem].append(rel)
@@ -436,10 +476,12 @@ def build_ts(root, cfg):
     for (s, f), (w, r, _) in fn.items():
         writes[s] |= w
         reads[s] |= r
+    notes = []
+    apply_annotations(ann, sysname, state, writes, reads, direct_w, notes)
     for s in list(writes):
         reads[s] -= writes[s]
     systems = {s for s in writes.keys() | reads.keys() if not is_save(s) and (writes[s] or reads[s])}
-    return state, writes, reads, systems, state_owners, inst_owners, direct_w, [], set()
+    return state, writes, reads, systems, state_owners, inst_owners, direct_w, notes, set()
 
 
 def main():

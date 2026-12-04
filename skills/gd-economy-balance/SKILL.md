@@ -1,6 +1,6 @@
 ---
 name: gd-economy-balance
-description: Economy and balance design — resource sources/sinks, currency flow, upkeep and cost tuning, tier/cost curves, unit/enemy stat scaling, "is this too easy/hard/strong", dominant strategies. Use when changing gameplay numbers in data/resources, designing a new currency/cost/reward, reviewing difficulty or power curves, or checking whether the economy matches the design intent in PROJECT.md. Includes economy_sim.py (Monte Carlo economy per stage + ×1.2 curve check).
+description: Economy and balance - sources and sinks, currency flow, cost and tier curves, stat scaling, dominant strategies - with economy_sim.py (Monte Carlo per stage, x1.2 curve check). Use when changing gameplay numbers in data, designing a currency, cost or reward, or asking whether something is too easy, too hard or too strong. Not for when each system unlocks (gd-pacing-progression).
 ---
 
 # GD Economy & Balance
@@ -9,7 +9,7 @@ Balance is *"making every choice worth considering"*: a dynamic equilibrium that
 
 ## When not to use
 - When content and systems appear over time (unlock order, difficulty *shape* across chapters) → `gd-pacing-progression`.
-- Whether players notice or understand the numbers → `gd-ux-audit` or `gd-playtest`.
+- Whether players notice or understand the numbers → `gd-ux-audit` or `/gd-playtest`.
 - Whether the game is fun at all → `gd-prototype`; balance cannot fix a flat loop.
 
 ## Tools
@@ -41,7 +41,7 @@ Find every source, sink and formula in data/Resources and code. Record them as a
 - **Curves:** run `curve` for each tier sequence (rewards, prices, HP, power). The rule of thumb is roughly ×1.2 growth per tier. Jumps larger than ×1.3 should only be intentional (new chapter, boss encounter).
 - **Power and choice:** write formulas and a tier table with columns cost · power · efficiency (power/cost). See [references/balance-math.md](references/balance-math.md) for diminishing returns, soft caps, sources/sinks, feedback loops.
 - **Genre levers:** the usual knobs and failure signs for tower defense, RPG stats, roguelike loot, card games, survival/crafting and idle/prestige loops are in [references/genre-levers.md](references/genre-levers.md).
-- **Bots on the real rules** (once the game has playable code): a JSON model drifts from the code; a bot harness does not. Run scripted strategies (an optimizer, a newcomer who makes common mistakes, a random player) through the real game logic on many fixed seeds, write one result table per run to a file, and compare before/after tables for every change. Bots find dominant strategies, death spirals and pacing numbers; they cannot tell you whether it is fun (`gd-playtest`).
+- **Bots on the real rules** (once the game has playable code): a JSON model drifts from the code; a bot harness does not. Run scripted strategies (an optimizer, a newcomer who makes common mistakes, a random player) through the real game logic on many fixed seeds, write one result table per run to a file, and compare before/after tables for every change. Bots find dominant strategies, death spirals and pacing numbers; they cannot tell you whether it is fun (`/gd-playtest`).
 
 ### 4. Check for dominant strategies
 - **Compare two competing options:** for each option, note power, limits and playstyle. Is any option practically mandatory? Is any option useless?
@@ -52,7 +52,7 @@ Find every source, sink and formula in data/Resources and code. Record them as a
 Build a table: Parameter · Old value · New value · File · Reason · Sim result before/after. **Change only one parameter group at a time** so the impact is measurable. Rerun the sim to prove the change hits the goal. Write to `<game_root>/docs/balance/<YYYY-MM-DD>-<topic>.md`. Major changes go through `gd-design-review` and are recorded in DECISIONS.md.
 
 ### 6. Validate
-Spreadsheet numbers are only hypotheses. Playtesting is needed to confirm them (`gd-playtest`, Balance goal category). If a formula changes, add or update tests.
+Spreadsheet numbers are only hypotheses. Playtesting is needed to confirm them (`/gd-playtest`, Balance goal category). If a formula changes, add or update tests.
 
 ## Checklist
 - [ ] Every core option is worth choosing in *some context*
