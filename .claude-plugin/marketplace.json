@@ -1,13 +1,13 @@
 {
   "name": "gd-skills",
   "owner": {"name": "mignh", "url": "https://github.com/minh190902"},
-  "metadata": {"description": "Game design workflow skills for Claude Code", "version": "0.8.1"},
+  "metadata": {"description": "Game design workflow skills for Claude Code", "version": "0.8.2"},
   "plugins": [
     {
       "name": "gd-skills",
       "source": "./",
       "description": "19 gd-* skills: studio pipeline (stages and gates), production plan, go-to-market, design review, project compass, feature spec/audit, narrative, economy, pacing, UX, playtest, analysis, prototype, originality, shaders, pixel art.",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "category": "development"
     }
   ]

@@ -3,7 +3,7 @@
 
   python -I pixel_check.py TARGET [TARGET ...] [--json] [--strict] [--config PATH] [--max-colors N]
                            [--scale N|auto] [--frame-width N] [--ignore-box X0,Y0,X1,Y1]...
-                           [--match-as PATH]
+                           [--match-as PATH] [--background-color RRGGBB]...
 
 Each TARGET is a PNG file or a folder (searched recursively for *.png; folders starting with "." are
 skipped); several targets give one merged report (an image named twice is checked once). Images can
@@ -36,15 +36,20 @@ all of them. Every key is optional:
   ignore_boxes     a list of [x0, y0, x1, y1] boxes in image pixels (inclusive) that every check skips:
                    UI text, a HUD or a debug overlay drawn at screen resolution in a capture. Ignored
                    pixels count as transparent for colours and orphans and hold no grid edges.
+  background_colors  a list of "#rrggbb" colours the art is shown on (the board ground, the frame fill
+                   of a portrait, the comparison sheet). An opaque pixel of one of these colours inside the
+                   figure is a background-inside note: on that background it reads as a hole.
   exclude          fnmatch patterns of paths to skip, relative to the game root (* also crosses folders)
   rules            a list of objects {"match": pattern, ...any key above except exclude and rules};
                    the first rule whose pattern matches an image's path (relative to the game root,
                    or to TARGET when there is no config) overrides the keys it sets for that image.
                    Example: {"match": "*units/*", "max_colors": 26}, {"match": "*tiles*", "max_colors": 12,
                    "tile": 32}, {"match": "*captures/*", "scale": 3}
+  Keys starting with "_" (in pixel_art and in each rule) are notes for people, such as the reason a cap
+  was set ("_why": "approved in round 4, measured 25 + 1"); the script skips them.
 Command-line --max-colors, --scale and --frame-width override the config for every image
 (--frame-width replaces any tile or frames scope); --ignore-box (repeatable) adds a box to every
-image's ignore_boxes.
+image's ignore_boxes; --background-color (repeatable) adds a colour to every image's background_colors.
 --match-as PATH: match the rules as if every image sat at PATH (relative to the game root) instead
 of where it is; a PATH ending in "/" is a folder and each image keeps its file name. Use it for
 variants in a scratch folder, which no family pattern matches: without it they get the defaults.
@@ -71,6 +76,12 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
                              does not fit): frames would drift against their anchor
   orphans           note     orphan pixels (no 8-neighbour of the same colour, not on the outline
                              next to transparency) per 1000 opaque pixels above orphan_permille
+  background-inside note     opaque pixels of a background_colors colour that the background around the
+                             figure does not reach: a shade step that equals the background reads as a
+                             hole. The background is every transparent pixel and every pixel of a
+                             background colour joined to the image border through such pixels
+                             (4-neighbours), so a background painted behind a portrait counts as
+                             background and a matching pixel inside the outline does not. Exact colours.
 
 How the grid is found (heuristics, tuned for few false alarms):
   1. An edge is a place where two neighbouring pixels differ by more than the tolerance. The script
@@ -119,11 +130,12 @@ DEFAULTS = {
     "orphan_permille": 100,
     "allow_partial_alpha": False,
     "ignore_boxes": [],
+    "background_colors": [],
     "exclude": [],
     "rules": [],
 }
 RULE_KEYS = {"scale", "max_colors", "tile", "frame_width", "frames", "tolerance", "max_bad_cells", "orphan_permille",
-             "allow_partial_alpha", "ignore_boxes"}
+             "allow_partial_alpha", "ignore_boxes", "background_colors"}
 ALIGN_MIN = 0.90          # share of edges on one residue for a whole-number scale
 PERIOD_MIN = 0.62         # edge weight following one spacing (art drawn at 1:1 stays under 0.56)
 MIN_EDGE_LINES = 60       # columns/rows with edges needed before judging a spacing
@@ -271,14 +283,24 @@ def find_config(target: Path, explicit):
     section = data.get("pixel_art", {}) if isinstance(data, dict) else None
     if not isinstance(section, dict):
         raise BadInput(f"{p}: 'pixel_art' must be an object")
+    section = without_notes(section)
     check_keys(section, set(DEFAULTS), p, "pixel_art")
+    rules = []
     for i, rule in enumerate(section.get("rules", [])):
         if not isinstance(rule, dict) or not isinstance(rule.get("match"), str):
             raise BadInput(f"{p}: pixel_art.rules[{i}] must be an object with a 'match' pattern")
+        rule = without_notes(rule)
         check_keys({k: v for k, v in rule.items() if k != "match"}, RULE_KEYS, p, f"pixel_art.rules[{i}]")
+        rules.append(rule)
+    section["rules"] = rules
     cfg.update(section)
     root = p.parent.parent.parent if p.parent.name == "design" and p.parent.parent.name == "docs" else p.parent
     return cfg, p, root
+
+
+def without_notes(obj):
+    """Keys starting with "_" are notes for people (why a cap was set); readers skip them."""
+    return {k: v for k, v in obj.items() if not k.startswith("_")}
 
 
 def check_keys(section, known, p, where):
@@ -296,6 +318,7 @@ def check_keys(section, known, p, where):
             "orphan_permille": isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0,
             "allow_partial_alpha": isinstance(v, bool),
             "ignore_boxes": isinstance(v, list) and all(valid_box(b) for b in v),
+            "background_colors": isinstance(v, list) and all(parse_color(c) is not None for c in v),
             "exclude": isinstance(v, list) and all(isinstance(x, str) for x in v),
             "rules": isinstance(v, list),
         }[k]
@@ -308,6 +331,16 @@ def valid_box(b):
                                                         for v in b) and b[0] <= b[2] and b[1] <= b[3])
 
 
+def parse_color(c):
+    """'#rrggbb' or 'rrggbb' -> (r, g, b), or None."""
+    if not isinstance(c, str):
+        return None
+    h = c[1:] if c.startswith("#") else c
+    if len(h) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in h):
+        return None
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
 def parse_box(s):
     try:
         box = [int(v) for v in s.split(",")]
@@ -318,7 +351,7 @@ def parse_box(s):
     return box
 
 
-def settings_for(cfg, rel, cli, boxes=()):
+def settings_for(cfg, rel, cli, boxes=(), bg=()):
     """The settings for one image and the pattern of the rule that matched (None: the defaults)."""
     s = {k: cfg[k] for k in RULE_KEYS}
     matched = None
@@ -331,6 +364,7 @@ def settings_for(cfg, rel, cli, boxes=()):
     if cli.get("frame_width") is not None:
         s["tile"] = s["frames"] = None
     s["ignore_boxes"] = list(s["ignore_boxes"]) + list(boxes)
+    s["background_colors"] = list(s["background_colors"]) + list(bg)
     return s, matched
 
 
@@ -514,6 +548,34 @@ def orphans(art):
     return n, opaque
 
 
+def background_inside(art, colors):
+    """Opaque pixels of a background colour that the background reached from the border does not touch:
+    (count, first (x, y), box (x0, y0, x1, y1)) in art pixels, or None."""
+    h = len(art)
+    w = len(art[0]) if h else 0
+    if not colors or not w:
+        return None
+
+    def open_px(p):
+        return not p[3] or p[:3] in colors
+    seen = [bytearray(w) for _ in range(h)]
+    stack = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
+    while stack:
+        x, y = stack.pop()
+        if seen[y][x] or not open_px(art[y][x]):
+            continue
+        seen[y][x] = 1
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < w and 0 <= ny < h and not seen[ny][nx]:
+                stack.append((nx, ny))
+    hits = [(x, y) for y in range(h) for x in range(w)
+            if not seen[y][x] and art[y][x][3] and art[y][x][:3] in colors]
+    if not hits:
+        return None
+    xs, ys = [x for x, _ in hits], [y for _, y in hits]
+    return len(hits), hits[0], (min(xs), min(ys), max(xs), max(ys))
+
+
 def colors_of(art, x0=0, y0=0, x1=None, y1=None):
     out = set()
     for row in art[y0:y1]:
@@ -667,6 +729,22 @@ def check_image(path, shown, s, rule=None):
         add("note", "orphans", f"{n} orphan pixels, {pm:.1f} per 1000 opaque pixels (note above {s['orphan_permille']})",
             "check at x4-x6 zoom: keep intended single pixels (eyes, highlights, sparks); merge stray ones into a "
             "neighbour's colour")
+
+    found = background_inside(art, {parse_color(c) for c in s["background_colors"]})
+    res["background_inside"] = found[0] if found else 0
+    if found:
+        n_bg, (fx, fy), (x0, y0, x1, y1) = found
+        kk, gx, gy = (k, ox, oy) if k > 1 else (1, 0, 0)
+
+        def at(x, y):
+            return f"{gx + x * kk},{gy + y * kk}"
+        colour = "#%02x%02x%02x" % art[fy][fx][:3]
+        res["background_inside_box"] = [gx + x0 * kk, gy + y0 * kk, gx + x1 * kk + kk - 1, gy + y1 * kk + kk - 1]
+        add("note", "background-inside",
+            f"{n_bg} opaque art pixels inside the figure have a background colour ({colour}, first at {at(fx, fy)}, "
+            f"box {at(x0, y0)} to {at(x1, y1)} in image pixels): on that background they read as holes",
+            "give that shade its own colour, at least one step away from the background; keep it only where the "
+            "background is meant to show through (a gap between arm and body), checked at x4-x6")
     return res
 
 
@@ -707,6 +785,8 @@ def main():
                     help="images are strips of frames N art pixels wide: the colour cap applies per frame")
     ap.add_argument("--ignore-box", action="append", metavar="X0,Y0,X1,Y1",
                     help="skip this box of image pixels (inclusive), e.g. UI text in a capture (repeatable)")
+    ap.add_argument("--background-color", action="append", metavar="RRGGBB",
+                    help="a colour the art is shown on; opaque pixels of it inside the figure are noted (repeatable)")
     ap.add_argument("--match-as", metavar="PATH",
                     help="match the config rules as if the images sat at PATH (a folder when it ends in /)")
     a = ap.parse_args()
@@ -723,6 +803,10 @@ def main():
         cfg, cfg_path, root = find_config(first, a.config)
         cli = {"max_colors": a.max_colors, "frame_width": a.frame_width}
         boxes = [parse_box(b) for b in a.ignore_box or []]
+        bg = a.background_color or []
+        for c in bg:
+            if parse_color(c) is None:
+                raise BadInput(f"--background-color must be RRGGBB or #RRGGBB, got {c!r}")
         match_as = a.match_as.replace("\\", "/") if a.match_as else None
         if match_as and not cfg_path:
             raise BadInput(f"--match-as needs the game's config, and no docs/design/gd.config.json or "
@@ -761,7 +845,7 @@ def main():
             as_rel = rel
             if match_as:
                 as_rel = match_as + f.name if match_as.endswith("/") else match_as
-            s, rule = settings_for(cfg, as_rel, cli, boxes)
+            s, rule = settings_for(cfg, as_rel, cli, boxes, bg)
             results.append(check_image(f, rel, s, rule))
     except BadInput as e:
         if a.json:

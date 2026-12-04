@@ -24,7 +24,7 @@ python -I <skill_dir>/scripts/pixel_check.py art/units/ art/props/hut.png   # gr
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/sheet.png now.png a.png b.png --zoom 1,2,3 --caption "A=current"   # lettered sheet
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/diff.png old.png new.png --diff   # what changed, where
 ```
-- `pixel_check.py` problems (exit 1): `non-uniform-grid`, `partial-alpha`, `too-many-colors`, `frame-size`; `orphans` is a note (fails only with `--strict`). Caps come from `rules` per path in the `pixel_art` config, so check a scratch variant with `--match-as <family folder>/`; skip HUD in captures with `--ignore-box`.
+- `pixel_check.py` problems (exit 1): `non-uniform-grid`, `partial-alpha`, `too-many-colors`, `frame-size`; `orphans` and `background-inside` (a shade equal to the family's declared background colour, which reads as a hole) are notes (fail only with `--strict`). Caps come from `rules` per path in the `pixel_art` config, so check a scratch variant with `--match-as <family folder>/`; skip HUD in captures with `--ignore-box`.
 - What it cannot see: a blotchy downscale that already sits at 1:1, wrong shading, wrong scale, floating objects, anything in motion. Palette conformance is not checked here: use `shader_audit.py --images` from `gd-shaders`.
 - `compare_sheet.py` exits 1 when two options differ in under 1 % of their pixels (a near-twin is not a choice). Captions go in the owner's language. Grids of states (`--cols`), motion strips (`--strip`), reference columns (`--ref`), crops and the foot-line check (`--keep-rows`) are in the reference.
 

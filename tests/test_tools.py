@@ -1241,6 +1241,54 @@ class PixelCheckTest(unittest.TestCase):
             config({"frames": 0})
             self.assertEqual(self.check(fire)[0], 2)
 
+    def test_background_colour_inside_the_figure(self):
+        ground, body = (60, 80, 50, 255), (180, 150, 120, 255)
+
+        def figure(around):                                       # 20x20: a body with an ink outline
+            rows = [[around] * 20 for _ in range(20)]
+            for y in range(3, 17):
+                for x in range(3, 17):
+                    edge = x in (3, 16) or y in (3, 16)
+                    rows[y][x] = INK if edge else body
+            for y, x in ((8, 9), (8, 10), (9, 9), (9, 10)):       # a shade step that equals the ground
+                rows[y][x] = ground
+            return rows
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "sprite.png", figure(CLEAR))
+            write_png(root / "portrait.png", figure(ground))         # the ground painted around the figure
+            write_png(root / "sprite_x3.png", px_scale(figure(CLEAR), 3))
+            sprite = root / "sprite.png"
+            code, rep = self.check(sprite, "--scale", "1")
+            self.assertEqual((code, self.codes(rep, "notes"), rep["images"][0]["background_inside"]), (0, [], 0))
+            for name, scale, box in (("sprite.png", "1", [9, 8, 10, 9]), ("portrait.png", "1", [9, 8, 10, 9]),
+                                     ("sprite_x3.png", "3", [27, 24, 32, 29])):
+                code, rep = self.check(root / name, "--scale", scale, "--background-color", "#3c5032")
+                img = rep["images"][0]
+                self.assertEqual(code, 0, name)                       # a note, not a problem
+                self.assertEqual(self.codes(rep, "notes"), ["background-inside"], name)
+                self.assertEqual(img["background_inside"], 4, name)  # the painted ground is not counted
+                self.assertEqual(img["background_inside_box"], box, name)
+                self.assertIn("#3c5032", img["notes"][0]["message"])
+            self.assertEqual(run_rc(PIXEL_CHECK, sprite, "--scale", "1", "--background-color", "3c5032",
+                                    "--strict")[0], 1)
+            code, out = run_rc(PIXEL_CHECK, sprite, "--scale", "1", "--background-color", "3c5032")
+            self.assertIn("[background-inside]", out)
+            self.assertEqual(run_rc(PIXEL_CHECK, sprite, "--background-color", "green")[0], 2)
+            (root / "gd.config.json").write_text(json.dumps({"pixel_art": {
+                "_why": "notes for people are skipped", "scale": 1,
+                "rules": [{"match": "portrait*", "background_colors": ["#3c5032"], "_why": "frame fill"}]}}),
+                encoding="utf-8")
+            code, rep = self.check(root)
+            self.assertEqual(code, 0, rep)
+            by = {i["path"]: i for i in rep["images"]}
+            self.assertEqual(by["portrait.png"]["background_inside"], 4)
+            self.assertEqual(by["sprite.png"]["background_inside"], 0)   # no rule gives it a background
+            for bad in ({"background_colors": ["#3c50"]}, {"background_colors": "#3c5032"}, {"why": "x"}):
+                (root / "gd.config.json").write_text(json.dumps({"pixel_art": {"rules": [
+                    dict({"match": "portrait*"}, **bad)]}}), encoding="utf-8")
+                self.assertEqual(run_rc(PIXEL_CHECK, root)[0], 2, bad)
+
 
 def make_ttf(path):
     """A tiny TrueType font for the caption tests: E (a simple glyph with a curve), an accent, and two
