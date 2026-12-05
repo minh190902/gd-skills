@@ -39,7 +39,10 @@ all of them. Every key is optional:
   background_colors  a list of "#rrggbb" colours the art is shown on (the board ground, the frame fill
                    of a portrait, the comparison sheet). An opaque pixel of one of these colours inside the
                    figure is a background-inside note: on that background it reads as a hole.
-  exclude          fnmatch patterns of paths to skip, relative to the game root (* also crosses folders)
+  exclude          fnmatch patterns of paths to skip, relative to the game root (* also crosses folders);
+                   they apply to files named on the command line too (a file list from version control),
+                   not only to folders searched; skipped images are counted ("excluded" in --json, a line
+                   in text), and a run where every image is excluded stops with exit 2
   rules            a list of objects {"match": pattern, ...any key above except exclude and rules};
                    the first rule whose pattern matches an image's path (relative to the game root,
                    or to TARGET when there is no config) overrides the keys it sets for that image.
@@ -759,9 +762,12 @@ def check_image(path, shown, s, rule=None):
 
 # ---------------------------------------------------------------- main
 def collect(target: Path, base: Path, exclude):
+    """(files to check, files skipped by exclude) for one target."""
     if target.is_file():
-        return [target]
-    files = []
+        if any(fnmatch.fnmatch(rel_path(target, base), pat) for pat in exclude):
+            return [], [target]
+        return [target], []
+    files, skipped = [], []
     for p in sorted(target.rglob("*")):
         if p.suffix.lower() != ".png" or not p.is_file():
             continue
@@ -769,9 +775,10 @@ def collect(target: Path, base: Path, exclude):
         if any(part.startswith(".") for part in rel[:-1]):
             continue
         if any(fnmatch.fnmatch(rel_path(p, base), pat) for pat in exclude):
+            skipped.append(p)
             continue
         files.append(p)
-    return files
+    return files, skipped
 
 
 def rel_path(p: Path, base: Path):
@@ -841,13 +848,18 @@ def main():
                 base = Path(os.path.commonpath([str(t if t.is_dir() else t.parent) for _, t in targets]))
             except ValueError:                                     # different drives: no common folder
                 base = first if first.is_dir() else first.parent
-        files = {}
+        files, excluded = {}, {}
         for t, target in targets:
-            found = collect(target, base, cfg["exclude"])
-            if not found:
+            found, skipped = collect(target, base, cfg["exclude"])
+            if not found and target.is_dir():
                 raise BadInput(f"no PNG files under {t}")
             for f in found:
                 files.setdefault(f.resolve(), f)
+            for f in skipped:
+                excluded.setdefault(f.resolve(), f)
+        if not files:
+            raise BadInput(f"every image given matches an exclude pattern of the config "
+                           f"({', '.join(cfg['exclude'])}): nothing to check")
         results = []
         for f in files.values():
             rel = rel_path(f, base)
@@ -875,6 +887,7 @@ def main():
     if a.json:
         print(json.dumps({"tool": "pixel_check", "config": str(cfg_path) if cfg_path else None,
                           "images": results, "problems": n_prob, "notes": n_note, "unmatched": unmatched,
+                          "excluded": len(excluded),
                           "ok": not failed}, ensure_ascii=False, indent=2))
     else:
         print(f"pixel_check · {len(results)} images" + (f" · config {cfg_path}" if cfg_path else " · no config"))
@@ -895,6 +908,8 @@ def main():
             print(f"        {head}")
             for kind, it in items:
                 print(f"{kind:7} {r['path']} [{it['code']}] {it['message']}\n        fix: {it['fix']}")
+        if excluded:
+            print(f"excluded by the config: {len(excluded)} images (exclude {', '.join(cfg['exclude'])})")
         if unmatched:
             print(f"hint: {unmatched} of {len(results)} images matched no rule and use the defaults; for variants "
                   f"in a scratch folder pass --match-as <family folder>/, for a family with no rule add one")

@@ -1216,6 +1216,26 @@ class PixelCheckTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("rule patterns: none", rep["error"])
 
+    def test_exclude_applies_to_files_named_on_the_command_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "design").mkdir(parents=True)
+            (root / "docs" / "design" / "gd.config.json").write_text(json.dumps(
+                {"pixel_art": {"max_colors": 20, "exclude": ["*lut*.png"]}}), encoding="utf-8")
+            (root / "art").mkdir()
+            lut = [[((x * 16) % 256, (y * 16) % 256, (x * y) % 256, 255) for x in range(16)] for y in range(16)]
+            write_png(root / "art" / "day_lut.png", lut)                          # 256 colours: not a sprite
+            write_png(root / "art" / "hero.png", self.sprite)
+            for args in ([root / "art"], [root / "art" / "day_lut.png", root / "art" / "hero.png"]):
+                code, rep = self.check(*args)                                     # folder walk and a file list
+                self.assertEqual(code, 0, rep)
+                self.assertEqual(([i["path"] for i in rep["images"]], rep["excluded"]), (["art/hero.png"], 1))
+            code, out = run_rc(PIXEL_CHECK, root / "art" / "day_lut.png", root / "art" / "hero.png")
+            self.assertIn("excluded by the config: 1 images", out)
+            code, rep = self.check(root / "art" / "day_lut.png")                  # nothing left to check
+            self.assertEqual(code, 2)
+            self.assertIn("exclude", rep["error"])
+
     def test_nothing_to_measure_is_a_problem_not_a_pass(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
