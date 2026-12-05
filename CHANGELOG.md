@@ -2,6 +2,28 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.5] - 2026-12-05
+
+Fixes from a check of every image in a game's art folder, a first round of real scene art, and a tenth and eleventh round of layered portraits (facial hair, closed eyes, headwear, armour, straps and other worn items): 36 friction-log entries (duplicates merged into one rule each), sorted into rule changes in all five references, no tool change, none dropped.
+
+### Added
+- Routes, AI image: a new subsection "AI scene art: clean up after forcing". Why: a painted AI scene forced onto a low grid and then the palette broke up (orphans at 9-16 per thousand, warped blocks, lost texture), and smoothing first blurred thin lines. The order that helped: remove small clusters, open and close per colour region (down to 1-4 per thousand), redraw edges along the layout mask, replace noisy areas with a code texture that has a rhythm, thin details by code; and a reminder that fewer orphans is not the goal.
+- Eye rules, scene and cover art: small figures read as people (head, shoulders, arms, legs, a foot shadow, a pose with a reason) or are left out below a height found on a sheet; figures 6-15 px drawn by code or shrunk from a big sprite read as lumps, seated ones as boxes. A staging pass asks what stands where it has no reason (a lamp alone in a yard, an object cut by the frame edge, a white blade read as a letter).
+- Routes, code route: one line naming pixelfx (MIT) as a licence-clean source of code-drawn animated effects such as fire and candle flames; it does not turn images into pixel art.
+- Eye rules, every family: overlapping rows of plates, scales or shingles show each row's edge in front of the row below (hidden edges read as smooth cloth; dotted gaps as fur; gap lines in an ink colour, not the covered layer's).
+- Eye rules, portraits: sizes for long beards (radius about 4.4 px or more with a 2-px outline), chin tufts (dropped or 4 px or more, tapered) and cheek hair (reads only where it sticks out past the face edge, tapered, 4 px at most), with a character map of the free skin before placing strands; a closed eye is a sagging lid with socket shade, not a straight ink row; eye whites found against the surrounding skin (cream AI whites were taken for skin) and narrowed on wide-open eyes; expressions in the brows when facial hair covers the mouth; a sweat drop placed from the brow, soot as grey 2x2 clumps with a charcoal core; headwear against the hair volume and the frame (cap over the hair, cone on top for a pointed hat, rows between brow and brim, the frame's top row, ties on their own layer, a dark band on dark hair).
+- Routes, AI image steps 3 and 4: redo one feature of a shipped face from the shipped image enlarged x8, replacing only the eye and mouth boxes; one option per asset is too few.
+- Routes, layered assets: count the colour budget before rendering, give every colour reference a step count, give items worn by many bases a one-step version or a borrowed colour; shared parts know the base's features (a strap for bearded bases, a strap that stands clear of the surface); test the variant with no parts; a person's own marks are a code layer, never taken from the AI image; a cap's front edge covers the hair under the brim.
+- Routes, bake chain hygiene: ship and declare steps take the group to work on (run over everything, they broke old groups when a new unfinished entry appeared); a job file rewritten whole still renders a subset by name; a registry edited by hand is loaded back and checked for trailing commas and duplicate names.
+- Review loop, comparison sheets: options differ where the owner will see them (not in hair the headwear will cover); keep the "before" image; borrowed columns and missing counterparts are labelled; a project's own sheet script builds only the sheet asked for and checks its font's glyphs. Delegated work: in a shared worktree, review your own files one by one and leave another agent's half-edited file to them.
+- Delegating: tool paths in a brief come from the project's own constants and are checked; JSON written through a heredoc breaks silently; line-ending rules change with `.gitattributes` after a merge; wait for long renders with a loop on the last expected file where `sleep` is blocked.
+- Tools reference: with `--strict`, notes alone give exit 1, so read the summary line with the exit code; set `orphan_permille` from the highest value in the approved batch and give each image size its own rule. Why: one batch of 64x64 faces ran 5-7 per thousand against a ceiling of 5.
+
+### Not done
+- `pixel_check.py` unchanged. The orphan ceiling for small portraits is already a per-rule setting (`orphan_permille`), so the fix is how a project picks it (now in the tools reference), not a size-based formula in the tool: a formula would guess at what each family's approved art measures.
+- No generic check for headwear touching the frame's top row, beard sizes or white-ring width: they need the project's layer data. A mouth measured small under a moustache and passed was reported again; the 0.8.4 "not measured" rule already covers it, so nothing was added.
+- gd-shaders unchanged: no entry touched shaders.
+
 ## [0.8.4] - 2026-12-05
 
 Fixes from an eighth and ninth round of real use of gd-pixel-art (layered portraits with hair parts, facial hair, old and young faces, several face sizes): 25 friction-log entries (four pairs of the same family merged), sorted into rule changes in four references, 3 tool changes (two in `pixel_check.py`, one in `compare_sheet.py`) with tests, none dropped; plus a fix found in use: `exclude` now applies to files named on the command line.
