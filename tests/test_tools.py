@@ -1206,6 +1206,28 @@ class PixelCheckTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertEqual(self.codes(rep), ["too-many-colors"])
             self.assertEqual((rep["images"][0]["rule"], rep["unmatched"]), ("*portraits/*", 0))
+            for typo in ("art/portrait/", "art/units/face.png"):                # matches no rule: not the defaults
+                code, rep = self.check(scratch / "face_b.png", "--match-as", typo, "--config", cfg)
+                self.assertEqual(code, 2, typo)
+                self.assertIn("matches no rule", rep["error"])
+                self.assertIn("*portraits/*", rep["error"])
+            cfg.write_text(json.dumps({"pixel_art": {"max_colors": 5}}), encoding="utf-8")   # a config with no rules
+            code, rep = self.check(scratch / "face_b.png", "--match-as", "art/portraits/", "--config", cfg)
+            self.assertEqual(code, 2)
+            self.assertIn("rule patterns: none", rep["error"])
+
+    def test_nothing_to_measure_is_a_problem_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            write_png(root / "empty.png", [[(0, 0, 0, 0)] * 16 for _ in range(16)])
+            write_png(root / "face.png", self.sprite)
+            code, rep = self.check(root / "empty.png")
+            self.assertEqual((code, self.codes(rep)), (1, ["not-measured"]))
+            code, rep = self.check(root / "face.png", "--ignore-box", "0,0,47,47")      # the box covers the art
+            self.assertEqual((code, self.codes(rep)), (1, ["not-measured"]))
+            self.assertIn("ignore boxes", rep["images"][0]["problems"][0]["message"])
+            code, rep = self.check(root / "face.png", "--ignore-box", "0,0,9,9")        # part of it: still measured
+            self.assertEqual(code, 0, rep)
 
     def test_colour_cap_per_frame_of_a_strip(self):
         def frame(seed):                                          # 8 colours per frame, different in each frame
@@ -1725,7 +1747,13 @@ class CompareSheetTest(unittest.TestCase):
             write_png(root / "new.png", new)
             code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", "--diff", "--json")
             self.assertEqual(code, 1)                              # 0.33 % of the capture: a near twin
-            self.assertEqual([p["code"] for p in json.loads(out)["problems"]], ["near-identical"])
+            rep = json.loads(out)
+            self.assertEqual([p["code"] for p in rep["problems"]], ["near-identical"])
+            twin = rep["problems"][0]
+            self.assertEqual(twin["bbox"], [70, 50, 77, 57])       # where the small change sits
+            self.assertIn("64 px in the box x 70-77, y 50-57 (100.0% of the box)", twin["message"])
+            self.assertIn("--crop 70,50,77,57", twin["fix"])
+            self.assertEqual((rep["diff"][0]["changed_pct"], rep["diff"][0]["box_pct"]), (0.33, 100.0))
             code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", "--diff",
                                "--crop", "64,44,83,63", "--json")
             self.assertEqual(code, 0, out)
@@ -1734,6 +1762,7 @@ class CompareSheetTest(unittest.TestCase):
             self.assertEqual(rep["columns"][0]["size"], [20, 20])
             self.assertEqual(rep["diff"][0]["changed_pct"], 16.0)
             self.assertEqual(rep["diff"][0]["bbox"], [6, 6, 13, 13])  # in the crop's pixels
+            self.assertEqual(rep["diff"][0]["box_pct"], 100.0)
             code, out = run_rc(COMPARE_SHEET, root / "s.png", root / "old.png", root / "new.png", "--crop",
                                "64,44,83,63")
             self.assertIn("crop 64,44,83,63", out)

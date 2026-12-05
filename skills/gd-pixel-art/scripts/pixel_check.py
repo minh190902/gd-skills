@@ -54,7 +54,9 @@ image's ignore_boxes; --background-color (repeatable) adds a colour to every ima
 of where it is; a PATH ending in "/" is a folder and each image keeps its file name. Use it for
 variants in a scratch folder, which no family pattern matches: without it they get the defaults.
 It needs a config: when none is found above the target (a scratch folder outside the game tree),
-pass --config, or the run stops with exit 2 instead of silently using the defaults.
+pass --config, or the run stops with exit 2 instead of silently using the defaults. When PATH matches
+no rule (a typo in the family folder, or a config with no rules), the run stops with exit 2 and lists
+the rule patterns, instead of checking against the defaults and reporting 0 problems.
 Every image's report names the rule that matched ("rule": its pattern, or null for the defaults).
 When the config has rules, images that matched none are counted ("unmatched" in --json, a "hint:"
 line in text); this does not change the exit code.
@@ -74,6 +76,8 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
                     note     no cap set, art at 1:1 and more than 256 colours
   frame-size        problem  a strip's art width is not a whole number of frames (frame_width or frames
                              does not fit): frames would drift against their anchor
+  not-measured      problem  no opaque pixel is left to check (an empty image, or ignore boxes that cover
+                             all of it): every other check would pass on nothing, so the image fails
   orphans           note     orphan pixels (no 8-neighbour of the same colour, not on the outline
                              next to transparency) per 1000 opaque pixels above orphan_permille
   background-inside note     opaque pixels of a background_colors colour that the background around the
@@ -722,6 +726,11 @@ def check_image(path, shown, s, rule=None):
             "reduce to the game's palette (and run the pixel fixer for AI images); set max_colors for this family")
 
     n, opaque = orphans(art)
+    if not opaque:
+        add("problem", "not-measured",
+            "no opaque pixel to check" + (" outside the ignore boxes" if ign else "") +
+            ": 0 problems here would mean nothing was measured",
+            "check the right file (an empty export?), or shrink the ignore boxes so the art is inside the check")
     pm = 1000.0 * n / opaque if opaque else 0.0
     res["orphans"] = n
     res["orphan_permille"] = round(pm, 1)
@@ -846,6 +855,11 @@ def main():
             if match_as:
                 as_rel = match_as + f.name if match_as.endswith("/") else match_as
             s, rule = settings_for(cfg, as_rel, cli, boxes, bg)
+            if match_as and rule is None:
+                pats = ", ".join(r["match"] for r in cfg["rules"]) or "none"
+                raise BadInput(f"--match-as {a.match_as} matches no rule in {cfg_path} (as {as_rel}; rule patterns: "
+                               f"{pats}): the check would use the defaults and say nothing about the family's "
+                               f"caps; fix the path, or add a rule for that family")
             results.append(check_image(f, rel, s, rule))
     except BadInput as e:
         if a.json:

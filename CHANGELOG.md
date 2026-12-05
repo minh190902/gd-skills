@@ -2,6 +2,30 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.4] - 2026-12-05
+
+Fixes from an eighth and ninth round of real use of gd-pixel-art (layered portraits with hair parts, facial hair, old and young faces, several face sizes): 25 friction-log entries (four pairs of the same family merged), sorted into rule changes in four references, 3 tool changes (two in `pixel_check.py`, one in `compare_sheet.py`) with tests, none dropped.
+
+### Added
+- `pixel_check.py`: a `--match-as` path that matches no rule (a typo in the family folder, or a config with no rules) stops with exit 2 and lists the rule patterns. Why: a scratch variant checked with a wrong family path ran on the defaults and reported 0 problems, read as "the family cap passed".
+- `pixel_check.py`: a new problem `not-measured` when no opaque pixel is left to check (an empty export, or ignore boxes over the whole image): every other check passed on nothing.
+- `compare_sheet.py`: the `near-identical` message gives the changed pixels, their box (`"bbox"` in `--json`) and the share of the box that changed, and its fix names the `--crop` to that box; `--diff` reports `box_pct` (changed share inside the changed box) beside the share of the whole image. Why: options differing in one feature (about 300 px of line work) fell under 1 % of the image and failed as near twins.
+- Eye rules, every family: the outline closes background gaps narrower than about two outline widths plus one (a lock beside the jaw read as a sideburn beard); the 3-px rule covers moustaches.
+- Eye rules, portraits: hair parts against the head's silhouette (a bun clear of the crown and off centre, no lock past the hair's edge, hair over a shoulder at the coat's depth, a knot behind the shoulders high enough to show); a minimum size table for facial hair (square moustache bar, "T" strands, a round chin tuft read as an open mouth); a one-sided smirk keeps two rows; no side light on the neck and thin limbs (a bruise at x1); line colours from the person's own ramp (grey brows survive a line-forcing pass) with a test against the defect coming back; age marks per person and said in the AI instruction.
+- Routes, AI image step 4: each option gets its own instruction (two runs of one prompt differed by a few dozen pixels); neutral assets leave little room.
+- Routes, layered assets: a size table per tier of the base; per-variant overrides (a hair colour step, a subtracting block); covers stay outside what they cover (skin dots through a hair knot's gaps).
+- Routes, bake chain hygiene: one source per fix across tools (a fix missing in the assembly tool stopped the ship step); a defect that came back gets a regression test; rerun from the step that changed; a reused render gets its own job file and a missing job is named.
+- Review loop: art not wired into any screen is shown in a test scene that loads it like the game, and the sheet says so; a measurement that could not be made is "not measured", never a pass (a mouth covered by a moustache measured small and passed); small-feature options are measured with `--crop`.
+- Delegating, shell and file hygiene: silent line-ending traps (a `grep` for `\r` in Git Bash finding nothing in a CRLF file, a heredoc turning `\r\n` in code into a line break, `sed -i` turning CRLF into LF); cast 8-bit colours before adding; long renders run in the background or in batches.
+- Tests: `--match-as` with no matching rule, and with a config without rules, exits 2; an empty image and an image fully under ignore boxes fail with `not-measured`, a partly ignored one still passes; the near-twin message carries the box and the crop to use, and `box_pct` is reported.
+
+### Changed
+- SKILL.md: the checker lines name `not-measured`, the `--match-as` stop and `--crop` for small-feature options; the metric example in the top rules points to the review loop and two overlapping anti-pattern rows were merged (204 lines, 26,512 bytes against 26,532 before).
+
+### Not done
+- No generic check for skin showing above the hairline, mouth size under a moustache or facial-hair minimum sizes: they need the project's id pass or feature data. The rules ask the project's own checkers to report them, and to say "not measured" when a feature is covered.
+- gd-shaders unchanged: no entry touched shaders.
+
 ## [0.8.3] - 2026-12-04
 
 Fixes from a seventh round of real use of gd-pixel-art (wounds and loose hair on layered portraits, an agent CLI working while quota ran low): 10 friction-log entries, sorted into 10 rule changes and 1 new test, no tool change, none dropped.

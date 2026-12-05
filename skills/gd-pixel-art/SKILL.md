@@ -8,7 +8,7 @@ description: Makes and reviews pixel art drawn by an AI agent (units, tiles, pro
 This skill is for a team where an AI agent produces most of the pixel art and a human owner decides what ships. The expensive mistakes in that setup are rarely "the agent cannot draw". They are: assets that each look fine and do not belong together, art judged in a still or at one size, a step of the pipeline forgotten, approved art bent to satisfy a number, and owner questions the owner cannot answer. The workflows below exist to stop those.
 
 Two rules sit above everything else:
-- **The owner's eye is final; metrics are guards.** A checker catches regressions and broken grids. It does not approve art. In one review a cleanliness metric scored a blotchy downscale *better* than a proper pixel-fix (0.5 against 4.5 orphan pixels per thousand) because the blotches were large and clean. The eye saw it at once.
+- **The owner's eye is final; metrics are guards.** A checker catches regressions and broken grids. It does not approve art: a cleanliness metric once scored a blotchy downscale *better* than a proper pixel-fix. A check that measured nothing is not a pass.
 - **Consistency across the whole screen beats the beauty of one asset.** Owners reject "pretty, but from another game" far more often than "plain".
 
 ## Sources of truth (read first)
@@ -24,9 +24,9 @@ python -I <skill_dir>/scripts/pixel_check.py art/units/ art/props/hut.png   # gr
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/sheet.png now.png a.png b.png --zoom 1,2,3 --caption "A=current"   # lettered sheet
 python -I <skill_dir>/scripts/compare_sheet.py .tmp-r3/diff.png old.png new.png --diff   # what changed, where
 ```
-- `pixel_check.py` problems (exit 1): `non-uniform-grid`, `partial-alpha`, `too-many-colors`, `frame-size`; `orphans` and `background-inside` (a shade equal to the family's declared background colour, which reads as a hole) are notes (fail only with `--strict`). Caps come from `rules` per path in the `pixel_art` config, so check a scratch variant with `--match-as <family folder>/`; skip HUD in captures with `--ignore-box`.
+- `pixel_check.py` problems (exit 1): `non-uniform-grid`, `partial-alpha`, `too-many-colors`, `frame-size`, `not-measured` (nothing opaque to check); `orphans` and `background-inside` (a shade equal to the family's background colour reads as a hole) are notes (fail only with `--strict`). Caps come from `rules` per path in the `pixel_art` config, so check a scratch variant with `--match-as <family folder>/` (exit 2 when it matches no rule); skip HUD in captures with `--ignore-box`.
 - What it cannot see: a blotchy downscale that already sits at 1:1, wrong shading, wrong scale, floating objects, anything in motion. Palette conformance is not checked here: use `shader_audit.py --images` from `gd-shaders`.
-- `compare_sheet.py` exits 1 when two options differ in under 1 % of their pixels (a near-twin is not a choice). Captions go in the owner's language. Grids of states (`--cols`), motion strips (`--strip`), reference columns (`--ref`), crops and the foot-line check (`--keep-rows`) are in the reference.
+- `compare_sheet.py` exits 1 when two options differ in under 1 % of their pixels (a near-twin is not a choice; for a change in one small feature, `--crop` to the box it names). Captions go in the owner's language. Grids of states (`--cols`), motion strips (`--strip`), reference columns (`--ref`), crops and the foot-line check (`--keep-rows`) are in the reference.
 
 ## When not to use
 - Recolors, faction colours, unit states, time of day by shader, palette remaps, blurry filtering in the engine → `gd-shaders`. This skill makes the source art those shaders multiply.
@@ -176,9 +176,8 @@ Hard rules (the full chain, cost order and records: [references/routes.md](refer
 | A derived state that moves the parent's foot line, outline or size | Inherit the parent's locks; `--keep-rows` against the approved state |
 | Silently tuning the checker until art passes | Keep the failure visible; change a threshold only with a recorded reason |
 | Hallucinated defect (a pixel, tear or mark that is not there) | Give x,y, check it on an x4-x6 crop; no location, no finding |
-| Calling two images same or different by eye on a scaled-down sheet | `--diff`: the changed pixel count decides |
 | Reusing an asset or look the owner rejected | List the decisions in force (approvals and rejections) before drawing |
-| Critiquing shared features (faulting what both versions have) | `--diff` first; judge only the changed region |
+| Critiquing shared features, or calling two images same or different by eye | `--diff` first: the changed pixel count decides; judge only the changed region |
 | Verdict inverted between versions (shipping the old one, praising its flaw) | Diff, name which version has the flaw at which location, then decide |
 | Naming the symptom (speckle, noise), not the cause | `pixel_check.py` first; report grid, alpha, colours before symptoms |
 | A blocking flaw filed as a watch item | Reads as another object, broken grid, wrong scale: blocking |

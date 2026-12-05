@@ -65,8 +65,9 @@ The left edge of each row shows its zoom ("x2") or row label. PNG reading and wr
 strip). A row labelled DIFF, drawn at the largest zoom (after each row in grid and strip layouts),
 shows each other image as a darkened copy with every pixel that differs from the baseline in bright
 magenta (the baseline shows darkened). The output, text and --json alike, gives each image's changed
-pixels, their share, and the bounding box of the changes in art pixels (x0, y0, x1, y1, inclusive;
-"bbox": null when nothing changed). Use it before reviewing two versions of one asset: review what
+pixels, their share, the bounding box of the changes in art pixels (x0, y0, x1, y1, inclusive;
+"bbox": null when nothing changed) and the changed share inside that box ("box_pct"): a small feature
+change (a brow, a mouth) is a tiny share of the image but a large share of its box. Use it before reviewing two versions of one asset: review what
 changed, not what both share. Only images of the baseline's size are compared.
 
 --keep-rows N: for derived states of an approved asset (damaged, burning, open, lit). Against the same
@@ -80,7 +81,9 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
   near-identical      problem  two options (or two states in one grid row) of the same size differ in
                                fewer than PCT % of their pixels (--min-diff, default 1.0): the owner
                                cannot see a real choice; drop one or make the difference real (not
-                               checked for strips: held frames repeat on purpose)
+                               checked for strips: held frames repeat on purpose). The message gives the
+                               changed pixels, their box and the share of the box: options that differ
+                               only in a small feature are measured with --crop to that feature
   bottom-rows-changed problem  with --keep-rows, an image changes the baseline's bottom rows or size
   too-many-options    note     more than 4 options: an owner compares at most 4 well; split the sheet
                                (the --diff or --keep-rows baseline and --ref images do not count)
@@ -500,14 +503,21 @@ def parse_labels(s, n, default=lambda k: chr(ord("A") + k), flag="--labels"):
     return labels
 
 
-def diff_share(a, b):
-    """Share of pixels that differ between two images of the same size."""
-    total = diff = 0
-    for row_a, row_b in zip(a[2], b[2]):
-        for p, q in zip(row_a, row_b):
-            total += 1
-            diff += p != q
-    return diff / total if total else 0.0
+def diff_box(a, b):
+    """(changed pixels, share of the image, bbox or None) between two images of the same size."""
+    n, x0, y0, x1, y1 = 0, a[0], a[1], -1, -1
+    for y, (row_a, row_b) in enumerate(zip(a[2], b[2])):
+        for x, (p, q) in enumerate(zip(row_a, row_b)):
+            if p != q:
+                n += 1
+                x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+    total = a[0] * a[1]
+    return n, (n / total if total else 0.0), ([x0, y0, x1, y1] if n else None)
+
+
+def box_pct(n, bbox):
+    """Changed share inside the bounding box of the changes: how much of the changed region really changed."""
+    return round(100.0 * n / ((bbox[2] - bbox[0] + 1) * (bbox[3] - bbox[1] + 1)), 2) if bbox else None
 
 
 DIFF_MARK = (255, 0, 255, 255)
@@ -852,13 +862,21 @@ def main():
                 for j in range(len(row)):
                     for k in range(j + 1, len(row)):
                         if row[j][0][:2] == row[k][0][:2]:
-                            share = 100.0 * diff_share(row[j][0], row[k][0])
+                            n_px, share, bbox = diff_box(row[j][0], row[k][0])
+                            share *= 100.0
                             if share < a.min_diff:
+                                where = (f"; {n_px} px in the box x {bbox[0]}-{bbox[2]}, y {bbox[1]}-{bbox[3]} "
+                                         f"({box_pct(n_px, bbox)}% of the box)" if bbox else "; 0 px")
                                 problems.append({
                                     "code": "near-identical",
                                     "message": f"{name(i, j)} and {name(i, k)} differ in {share:.2f}% of their "
-                                               f"pixels (under {a.min_diff}%)",
-                                    "fix": "drop one, or make the difference big enough to see at x1"})
+                                               f"pixels (under {a.min_diff}%){where}",
+                                    "bbox": bbox,
+                                    "fix": "drop one, or make the difference big enough to see at x1; when the "
+                                           "options are meant to differ only in a small feature (a brow, a mouth), "
+                                           "measure that feature: " + (f"--crop {','.join(map(str, bbox))} (the box "
+                                           "above, widened to the feature) and judge it at x4-x6" if bbox else
+                                           "the images are the same")})
         n_options = len(images) - (1 if a.diff or a.keep_rows else 0)
         if mode == "options" and n_options > MAX_OPTIONS:
             notes.append({"code": "too-many-options",
@@ -883,11 +901,12 @@ def main():
                         mask, n, bbox = diff_image(base, img, bg)
                         drow.append(mask)
                         diffs.append({"label": labels[j], **where, "baseline": labels[0], "changed": n,
-                                      "changed_pct": round(100.0 * n / (img[0] * img[1]), 2), "bbox": bbox})
+                                      "changed_pct": round(100.0 * n / (img[0] * img[1]), 2), "bbox": bbox,
+                                      "box_pct": box_pct(n, bbox)})
                     else:
                         drow.append(None)
                         diffs.append({"label": labels[j], **where, "baseline": labels[0], "changed": None,
-                                      "changed_pct": None, "bbox": None})
+                                      "changed_pct": None, "bbox": None, "box_pct": None})
                         notes.append({"code": "diff-size-mismatch",
                                       "message": f"{name(i, j)} is {img[0]}x{img[1]}, the baseline {name(i, 0)} is "
                                                  f"{base[0]}x{base[1]}: no diff",
@@ -989,8 +1008,8 @@ def main():
         for d in diffs:
             if d["changed"] is None:
                 continue
-            box = (f"box x {d['bbox'][0]}-{d['bbox'][2]}, y {d['bbox'][1]}-{d['bbox'][3]}" if d["bbox"]
-                   else "no change")
+            box = (f"box x {d['bbox'][0]}-{d['bbox'][2]}, y {d['bbox'][1]}-{d['bbox'][3]} "
+                   f"({d['box_pct']}% of the box changed)" if d["bbox"] else "no change")
             print(f"  diff {who(d)}: {d['changed_pct']}% changed ({d['changed']} px) · {box}")
         for d in kept:
             if d["changed"] == 0:

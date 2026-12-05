@@ -57,7 +57,7 @@ Verdict: ship <version> | fix <what> | ask
 - One sheet per question can carry everything: options, `--diff`, an approved sibling as `--ref` (shown, never diffed or counted) and engine capture crops as `--append` rows at x1.
 - Labels on the sheet are 1-4 characters of A-Z, 0-9 and `-` (the tool's bitmap font). The one-line difference per letter, in the owner's language, goes on the sheet with `--caption LABEL=TEXT` (a TrueType font that covers the language: `--font`) and in the message. Row names in a grid or strip get the same with `--row-caption LABEL=TEXT`.
 - Say the zoom on the sheet when it differs by scene or board size at the same resolution: the owner judges size against what they will see.
-- An object small in a large capture: `--crop` to it before `--diff`, or the changed share is diluted below the near-twin threshold.
+- An object small in a large capture, or options that differ in one small feature (a brow, a mouth stroke): `--crop` to it before `--diff`, or the changed share is diluted below the near-twin threshold (a 300-px change of the line work was under 1 % of the image). The near-twin message gives the changed box to crop to; `box_pct` in the diff says how much of that box changed.
 - Assets x states (burn stages of three houses, open and closed doors of a set): `--cols N`, one asset per row, approved state first, `--keep-rows N` to prove the foot line did not move.
 - Animation strips: `--strip W` lays each strip's frames side by side (one row per strip) to check frame edges, anchor and colour per frame. Timing still needs a clip from the engine.
 - Where sheets live: write them to a git-ignored scratch folder per round (for example `.tmp-<round>/`, or the folder the art rules name) and never commit them. Keep the sheet a decision cites: copy it into the project's approved-sheets folder, if it has one, when the decision is recorded, so every decision links to the sheet that produced it.
@@ -72,6 +72,7 @@ Verdict: ship <version> | fix <what> | ask
 - Name the conditions: time of day, lights on or off, zoom.
 - Check that the capture shows what is under review: a capture mode that hides the HUD can also hide the margin, far layers or effects, and a layer shown only under some condition drops a new object without an error. Find the new object in the capture before judging it.
 - An image that is not a real engine capture (a hand composite because the engine could not run, a test scene without the baked margins) says so on the sheet (`--caption`) and in the message, or is cropped to the part that is real.
+- Art not yet wired into any screen has no real capture: show it in a test scene that loads it the way the game will (same zoom, background, layer), and say so on the sheet.
 - Size against people: capture the object next to a person (a unit placed by the project's debug or test hook), or put an approved person sprite on the sheet with `--ref`.
 
 ## No-drift check
@@ -102,6 +103,7 @@ Run it whenever the bake chain changes shape (layers split out, a step moved or 
 - Set orphan and colour ceilings at the measured value of the approved asset + 1: they catch regressions, they do not certify quality.
 - When an approved asset fails a metric, keep the failure visible and decide it with the owner. Do not tune the checker silently, and never deform approved art to pass: change the world around it or change the rule with a recorded reason.
 - State measurement conditions: a night darkness share measured with fires lit and without differed by 8 points.
+- A measurement that could not be made is "not measured", never a pass. A mouth-width check on a face whose moustache covered the mouth measured a tiny mouth and reported 0 problems; a family check run with a path that matched no family rule used the defaults and reported 0 problems. The project's checkers say what they could not measure (`pixel_check.py` stops on a `--match-as` that matches no rule and fails an image with nothing to check: `not-measured`).
 - Measure a metric at the stage it describes. An outline or voice metric measured on the final image, after the ground-contact step darkened the base, failed wide flat objects (banks, low roofs) whose long base dominates: measure before that step or skip the base rows, and record which.
 
 ## Stop rule

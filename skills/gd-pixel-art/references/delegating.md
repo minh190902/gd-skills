@@ -36,7 +36,9 @@ A batch of image edits run by a script through an agent CLI (one call per image)
 - **Resume with a continuation brief.** Work cut off by a quota resumes in a new call whose brief says what is done, what is left and which files hold the state, and tells the agent not to re-read the documents it already used.
 
 ## Shell and file hygiene
-- **Keep line endings.** Reading a file in text mode and writing it back, or `sed -i` in some shells, turns CRLF files into LF (or the reverse) and the diff shows every line. Read and write bytes, or open with `newline=""`, and check the diff before handing over.
+- **Keep line endings.** Reading a file in text mode and writing it back, or `sed -i` in some shells (Git Bash on Windows), turns CRLF files into LF (or the reverse) and the diff shows every line. Read and write bytes, or open with `newline=""`, and check the diff before handing over. Line-ending checks fail silently too: a `grep` for `\r` in Git Bash found nothing in a CRLF file (count `\r` bytes in Python instead), and a shell heredoc turned the characters `\r\n` inside Python code into a real line break (write the script to a file).
+- **Cast before adding colours.** Adding or scaling 8-bit colour arrays wraps past 255 (a bright pixel turns dark): cast to a wider type first, then clamp.
+- **Long renders run in the background.** A sheet that renders many jobs can pass one command's time limit: run it as a background job or split it into batches, and check that every expected file came out.
 - **Count characters, not bytes.** `awk length` and `wc -c` count bytes in many locales, so lines with accented letters look too long. Count with a language that decodes the text (Python `len` on the decoded string).
 
 ## Reviewing what comes back
