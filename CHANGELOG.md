@@ -2,6 +2,24 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.6] - 2026-12-07
+
+Fixes from a twelfth round of layered portraits (headwear on dark and wide hair, worn items on the chest, expressions on faces with a moustache) and an agent CLI run whose models and image quota changed: 14 friction-log entries (four on soft caps merged into one rule, one already covered and only clarified), sorted into rule changes in three references, no tool change, none dropped.
+
+### Added
+- Eye rules, portraits: a dark cap or band on hair of the same darkness gets a light rim line or a step of colour apart from the hair (a dark cap on black hair was hardly seen); a soft cloth cap bulges 1-2 px at the middle of its sides (straight sides read as a metal helmet, a bulge set high swallowed the knot and ties), and a wide hair dome pushes the cap's shoulder step up, so flatten the hair under the item to lower it.
+- Eye rules, portraits: role comes from the outfit or the pose, not from an item pinned on the chest (an item with no reason in the scene read as pasted on); an item that stays needs a radius of 4 px or more at 64 px, beads strung together read as one band, and an item in the collar's tone is lost.
+- Eye rules, portraits: a sweat drop is placed per expression; with raised brows a drop at the brow's end read as a white patch like a bandage, so it moves down to the outer cheek, shown to the owner since it can read as a tear.
+- Routes, layered assets: detail lines (folds, ties, stitches) follow the outermost surface of all the item's parts, not the first part's; a borrowed ramp of three steps leaves no light step for a highlight, so borrow a four-step ramp or drop the highlight.
+- Delegating, calling an agent CLI from a script: take the model name from the tool's own list and a setting, never hard-coded in the runner (names that worked a week earlier came back as unknown); a text check passing does not prove image quota, so make one small real image before splitting a batch (the second image hit a 429 with a reset a week away).
+
+### Changed
+- Eye rules, portraits: the rule for a mouth under a moustache or thick beard names the eye shape beside the brows (narrowed, curved eyes for a smile; raised brows for fear). The entry was a repeat of one already in 0.8.5, so no new rule was added.
+
+### Not done
+- `pixel_check.py` unchanged: cap shape, chest item size and drop placement need the project's layer data.
+- gd-shaders unchanged: no entry touched shaders.
+
 ## [0.8.5] - 2026-12-05
 
 Fixes from a check of every image in a game's art folder, a first round of real scene art, and a tenth and eleventh round of layered portraits (facial hair, closed eyes, headwear, armour, straps and other worn items): 36 friction-log entries (duplicates merged into one rule each), sorted into rule changes in all five references, no tool change, none dropped.
