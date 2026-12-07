@@ -14,7 +14,7 @@ Copy into the message to the owner. Plain language only: no internal codes, file
 
 **What changed:** <per option: changed share and region from `compare_sheet.py --diff`; everything else is the same as the current version>.
 
-**In the game:** <captures at each target resolution, e.g. 1920x1080 and 1280x800> · <clip or frame strip if it moves> · conditions: <time of day, lights, zoom>.
+**In the game:** <captures at each target resolution, e.g. 1920x1080 and 1280x800> · <clip or frame strip if it moves> · conditions: <season, time of day, lights, zoom>.
 
 **Numbers (guards, not verdicts):** <checker result: problems and notes> · <one or two measured values that matter, and how they were measured>.
 

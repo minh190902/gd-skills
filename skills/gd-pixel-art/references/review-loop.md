@@ -72,14 +72,14 @@ Verdict: ship <version> | fix <what> | ask
 - Anything that moves gets a clip, a GIF or a runnable build. Stills misled in both directions: smoke looked like a grey stick in a still and fine in motion; a torch looked fine in a still and floated in motion.
 - A diff of two captures is only meaningful when the frames match: animated effects pick a random frame per capture. The project needs a capture mode that freezes effects at a chosen frame (fixed seed, paused time); without one, diff the source art, not captures.
 - Captures carry UI text drawn at screen resolution: skip it with `pixel_check.py --ignore-box` (or `ignore_boxes` in the capture folder's rule) rather than loosening `max_bad_cells`.
-- Name the conditions: time of day, lights on or off, zoom.
+- Name and match the exact conditions: **season**, time of day, weather, lights on or off, zoom — and stamp those capture parameters onto the sheet. Never rely on a default capture preset without checking it: a default preset that loaded winter snow caused an entire round to compare summer assets on snow.
 - Check that the capture shows what is under review: a capture mode that hides the HUD can also hide the margin, far layers or effects, and a layer shown only under some condition drops a new object without an error. Find the new object in the capture before judging it.
 - An image that is not a real engine capture (a hand composite because the engine could not run, a test scene without the baked margins) says so on the sheet (`--caption`) and in the message, or is cropped to the part that is real.
 - Art not yet wired into any screen has no real capture: show it in a test scene that loads it the way the game will (same zoom, background, layer), and say so on the sheet.
-- Size against people: capture the object next to a person (a unit placed by the project's debug or test hook), or put an approved person sprite on the sheet with `--ref`.
+- Size against people: capture the object next to a person (a unit placed by the project's debug or test hook), or build a scale comparison sheet placing candidates beside real approved person and building sprites with a horizontal **person-head-height guide line** across the sheet (for example to verify canopy clearance or doorway height).
 
 ## No-drift check
-Run it whenever the bake chain changes shape (layers split out, a step moved or refactored, a tool ported) and before new assets go through the changed chain.
+Run it whenever the bake chain changes shape (layers split out, a step moved or refactored, a tool ported, or a new parameter added to an existing bake tool) and before new assets go through the changed chain. When adding a parameter (for example a sun-direction variant), the default value must produce byte-identical output across every existing asset or board (compare hashes before and after).
 1. **Know where approved art differs from the raw source.** Diff each approved file against its raw render or original (`--diff`); write down where the differences sit (for example only inside the outline). Those are the hand or rule fixes the new chain must reproduce.
 2. **Compare the inputs, not only the outputs.** Compare the new chain's inputs (block or layout data, settings) with those recorded for the approved job.
 3. **Rerun an old job.** Render or bake one already-approved asset through the new chain: it must match the approved file with 0 changed pixels (hash or `--diff`). Any change is drift to fix first.

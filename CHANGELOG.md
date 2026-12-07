@@ -2,6 +2,29 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.7] - 2026-12-07
+
+Rules from a terrain, vegetation, prop-grounding and time-of-day lighting campaign plus three portrait headwear rounds (cylinder shading, layer ink boundaries, cloth folds, curved rims and dark-on-dark headwear): sorted into one new reference (`lighting-variants.md`) and updates across all five gd-pixel-art references, `SKILL.md` and the review template; no script change.
+
+### Added
+- New reference `references/lighting-variants.md` (linked from `SKILL.md` and `eye-rules.md`): why one fixed baked sun breaks time-of-day readability; directional sun variants plus an unlit night variant drawn at normal material brightness (never pre-darkened, which double-darkens under runtime ambient, and never reusing the noon variant); why normal maps were dropped at small pixel sizes; per-route variant production (AI exact-preservation redraw prompt, code sun parameter, 3D multi-light render); cast shadows from one shared vector source (no tested default offsets), trial notes (not owner-approved) on one silhouette mask across variants and on small outlined props losing shape when the lit-side outline is dropped, contact shadows in every variant and shadow-side-only outlines skipping ground contact; mandatory runtime-ambient simulation row and `compare_sheet.py --cols` + `--append` layout guidance.
+- Routes, AI image: new subsection "AI organic assets: key, pack, lock" (flat chroma-key background with tight key-out threshold, tight crop and two-stage grid pack to target game-pixel width or height for tall shapes, cell-majority alpha, perceptual Lab palette lock restricted to the subject's material groups, 4-neighbour alpha drop and 8-neighbour mode cleanup, 1-px shadow-side material outline skipping ground contact, `pixel_check.py --strict`).
+- Routes, AI image step 2 and Review loop: no external reference images in AI prompts (enlarged grid-packed style sample marked "for style only"), target sizes stated in game art pixels and relative to a person plus cluster sizes and explicit silhouettes per candidate; scale sheets with real person/building sprites and a person-head-height guide line.
+- Routes, code route: new subsection "Hand-drawn character grid" (plain-text pixel grid + palette legend compiled to PNG, protected asset set so procedural scripts never overwrite hand work, guidance masks as hints rather than auto-paint, numbered defect lists with purposeful details clustered big-to-small, weathering kept distinct from burned states).
+- Eye rules, buildings and props: new subsection "Grounding props" (shared sun vector/darkness/edge style, no continuous bottom outline with earth-blended base edge, purposeful bare-earth patches instead of round rings, 2-3 step contact shadow — at least 2 steps on speckled grass, drawn as filled ellipses rather than scanlines — with ~1-px turf sink, irregular post-lighting grass overlap, small transition details, and idempotent placement in the generator immediately before saving).
+- Eye rules, vegetation: hue-shift foliage ramps (cool blue-green shadows, olive midtones, warm yellow-green highlights) instead of value-only shifts.
+- Eye rules, portraits and Routes (3D, layered assets): headwear sized to hair contour to avoid temple intersection artefacts; period headwear needs a top/crown structure (a plain shell reads as a modern beanie); dark headwear on dark hair needs a lighter body step even with a contrasting band while dark headwear on light/silver hair needs no lightening; borrow existing face/outfit colours near the cap; vertical rendered cylinders shade to one flat step (use distinct band colours for tiers); inter-layer boundaries consume 1 px of ink and swallow rings under ~1.5 px (keep rims and folds on the same unoutlined layer with ≥ 0.7 px width, split an upper tier to get a 1-px separation groove); curved lower rim with slight sag and flare on cloth cylinders (a straight horizontal bottom row reads as a tin can/box).
+- Routes, bake chain hygiene and Review loop, no-drift check: adding a new parameter to an existing bake tool must leave the default value byte-identical across all existing assets or boards (verified by hash).
+- Review loop, in-engine captures and review template: match the exact season and time of day under review (never trust a default preset that may show another season) and stamp capture parameters onto the sheet.
+- Delegating, calling an agent CLI from a script: pass absolute paths for flags such as `--settings` and read the log output (a relative settings path in a temp working directory failed while returning exit code 0).
+
+### Changed
+- `SKILL.md`: linked `references/lighting-variants.md` in section 2, noted hand-drawn character grids in the route table, tightened the "Touch the ground" bullet in section 4, added season/time-of-day capture stamping in section 5, and added three anti-pattern rows in section 9 (pre-darkening night sprites, outlining ground-contact edges, trusting exit code 0 on headless CLI runs).
+
+### Not done
+- `pixel_check.py` and `compare_sheet.py` unchanged: grounding, lighting variants and headwear geometry rely on the project's layer and lighting data.
+- `gd-shaders` unchanged: no entry touched shaders.
+
 ## [0.8.6] - 2026-12-07
 
 Fixes from a twelfth round of layered portraits (headwear on dark and wide hair, worn items on the chest, expressions on faces with a moustache) and an agent CLI run whose models and image quota changed: 15 friction-log entries (four on soft caps merged into one rule, one already covered and only clarified), sorted into rule changes in three references, no tool change, none dropped.

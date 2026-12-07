@@ -43,7 +43,7 @@ Every route is open; choose per family **by a small experiment on one real asset
 
 | Route | Strong for | Weak for | Must add |
 |---|---|---|---|
-| **Code** (drawn by a script from rules) | ground, terrain, tiles, simple props, overlays, effects, thin details | faces, named characters, cover art, organic shapes at large size | a shading recipe shared by the family, colour caps |
+| **Code** (drawn by a script from rules, or hand-drawn character grids) | ground, terrain, tiles, simple or hero props, overlays, effects, thin details | faces, named characters, cover art, organic shapes at large size | a shading recipe shared by the family, colour caps, a protected list for hand grids |
 | **3D render → pixel** | units with many frames, buildings, anything that must hold one camera angle | thin details (they break up), small faces | oblique camera fixed for the game, id and shade passes, tiers by percentile, fixes for render faults |
 | **AI image → pixel** | portraits, scene and cover art, material painted over a layout | many assets that must match, exact sizes, animation frames | licence chain, pixel fixer, palette lock by zone, declaration |
 | **Hybrid** | 3D or code for shape and layout, AI for material; 3D for shape, code for thin details | — | one owner of each layer; see `references/routes.md` |
@@ -61,7 +61,7 @@ Before excluding a route ("AI cannot do pixel art", "3D looks plastic"), try it 
 For a new asset or family, lock:
 1. **Scale ruler and camera.** Pick one person height in art pixels and one camera angle; measure every object against them before drawing. Doors at least 0.7 of a person; tall buildings compressed linearly (about 0.5 of true height is a starting point), never by a square-root curve (stacked parts stop adding up); big objects may span several tiles; projectiles sized to people. Wrong scale was one of the most repeated rejections.
 2. **Grid and zoom.** Art pixel size, and the whole-number zoom for each target resolution. One art pixel is at least 2 screen pixels. Fix every target resolution now; every review shows all of them. The zoom can differ per scene or board size at one resolution (x3 for a small board, x2 for a large one): list it per scene and state it on every sheet and capture.
-3. **Palette and light.** Shared palette (192 colours or fewer is a starting point), shade steps per material (4: light, face, dark, recess; one more for metal), one light direction (top-left is common), shadow the opposite way.
+3. **Palette and light.** Shared palette (192 colours or fewer is a starting point), shade steps per material (4: light, face, dark, recess; one more for metal), one light direction (top-left is common), shadow the opposite way. When time of day changes sun direction, bake directional sun variants plus an unlit (never pre-darkened) night variant instead of one fixed sun or small-size normal maps: [references/lighting-variants.md](references/lighting-variants.md).
 4. **Colour caps per family and their scope** (whole image, per tile, per frame of a strip) as `pixel_art.rules` in `gd.config.json` (the defaults below are a starting point, tune per game).
 5. **Outline rule per family**, chosen by the owner from a sheet: for example half-ink for units and props, colour outline (the darkest step of the neighbouring ramp) for trees and rocks, a 2-px ink outline for portraits.
 6. **Ground contact rule** (section 4) and how shadows are made: baked into the ground, or cast by the engine, never both for one object.
@@ -94,7 +94,7 @@ On screen, the pixel grid has to survive the engine too (check in captures, fix 
 
 ## 4. Eye rules that cost the most rework
 The full set by family (ground, vegetation, buildings and props, units and animation, portraits, effects and lighting, scene and cover art, whole-screen composite) is in [references/eye-rules.md](references/eye-rules.md). The ones that came back most often:
-- **Touch the ground.** Shadow height follows each column's real foot line; a dark contact shadow under feet and walls; no uniform ink base line; grass hugs the wall base; no ellipse "rug" under buildings.
+- **Touch the ground.** Shadow height follows each column's real foot line; a 2-3 step dark contact shadow under feet, props and walls; no outline along the ground-contact edge; ~1-px turf sink and irregular grass overlap on small props; shared sun vector across trees and props; no ellipse "rug" under buildings ([eye-rules.md](references/eye-rules.md#grounding-props)).
 - **Same voice.** A new asset matches its approved siblings' shading steps, outline, brightness band and detail level. Too much detail is a common rejection: give "just enough to tell apart".
 - **No regular repetition.** Bushes in clusters, not rows; fields as curved plots, not one square per tile.
 - **Parts read as what they are.** Check faces and small props at x4-x6: a beard that became a rectangle, a sweat drop that reads as a pimple, a half-face shadow that reads as a scar, a torch that floats instead of sitting in a fist.
@@ -105,7 +105,7 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 ## 5. Workflow C — self-check before showing anything
 1. Run `pixel_check.py` on the changed art (and on captures with `--scale` set to the zoom). Fix problems; decide every note. Run the project's own art checkers on the variants too, wherever they sit, and again after every small fix before handing over; if a checker only reads the game's art folder and cannot be pointed at a scratch folder, say so in the report (`pixel_check.py --match-as` still applies the family's rules).
 2. For a palette-locked game run `shader_audit.py --images` (from `gd-shaders`) on the source art.
-3. Capture the asset **in the engine, in its real scene, at every target resolution**, and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways. Confirm a newly placed object really shows: layers hidden by conditions (far or margin layers, a capture mode that hides them) drop it without an error.
+3. Capture the asset **in the engine, in its real scene, in the exact season and time of day under review, at every target resolution** (stamp capture parameters on the sheet), and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways. Confirm a newly placed object really shows: layers hidden by conditions (far or margin layers, a capture mode that hides them) drop it without an error.
 4. Look at it alone and in composite, at 1x and at x4-x6, and in greyscale when factions or states must be told apart.
 5. Walk the eye checklist of its family in `references/eye-rules.md` (derived states: also its "Derived states" list).
 6. Once new art is wired into the game (new files the engine loads, new states or frames), run the project's **full** test suite, not only the art checks: new art switches code paths and can break tests elsewhere.
@@ -181,6 +181,9 @@ Hard rules (the full chain, cost order and records: [references/routes.md](refer
 | Verdict inverted between versions (shipping the old one, praising its flaw) | Diff, name which version has the flaw at which location, then decide |
 | Naming the symptom (speckle, noise), not the cause | `pixel_check.py` first; report grid, alpha, colours before symptoms |
 | A blocking flaw filed as a watch item | Reads as another object, broken grid, wrong scale: blocking |
+| Pre-darkening a night sprite (double-darkened under night ambient) | Draw night unlit at normal brightness; add a runtime-ambient simulation row on the sheet |
+| Outlining the ground-contact edge of a prop or tree | Leave the base unoutlined; ground with a 2-3 step contact shadow, earth-blended base edge and irregular grass |
+| Trusting exit code 0 from a scripted/headless CLI call | Pass absolute config paths (`--settings`) and check the log and output files |
 
 ## Report format
 ```
