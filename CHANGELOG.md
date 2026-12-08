@@ -2,6 +2,19 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.8] - 2026-12-08
+
+Rules from a late round of layered portraits (headwear and armour for new faces, soot and road-dust overlays after a battle, grey strands in hair), 13 friction-log entries: six sorted into rule changes in two references, the rest already covered (layer boundaries, anchoring to the outer surface), specific to one project's tools, or tried on options the owner did not pick. No script change.
+
+### Added
+- Routes, layered assets: borrowed overlay colours are filtered by what they read as (never the skin ramp, no blue-leaning colours or saturated reds for soot, a warm earth hue for dust), by hue as well as saturation, in the tool.
+- Routes, layered assets, colour budget: shade a part casts on the base is one more step of the base's ramp when the bare base lacks it; a colour a cover gives back returns as soon as any pixel of it shows (a new feature pass with eye whites); recount the assembled image after any base or feature change and lock every ramp reference of the outfit, including those left at the base's defaults.
+- Eye rules, portraits: a cheekbone bump in the 3D base casts a small blotch that reads as a rash and slips past size-threshold cleanup; light strands over hair are short 4-connected runs, not 1-px diagonals; dust falls from above (shoulders and cheeks, only a sparse top edge of the hair) and isolated pixels are dropped after scattering; a contrasting helmet liner along the cheek guards reads as painted streaks.
+
+### Not done
+- `pixel_check.py` and `compare_sheet.py` unchanged.
+- Entries on one project's tool parameters and test assumptions, and on a headwear shape the owner did not pick, were left out.
+
 ## [0.8.7] - 2026-12-07
 
 Rules from a terrain, vegetation, prop-grounding and time-of-day lighting campaign plus three portrait headwear rounds (cylinder shading, layer ink boundaries, cloth folds, curved rims and dark-on-dark headwear): sorted into one new reference (`lighting-variants.md`) and updates across all five gd-pixel-art references, `SKILL.md` and the review template; no script change.
