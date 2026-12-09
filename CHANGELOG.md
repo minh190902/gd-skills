@@ -2,6 +2,23 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.8.9] - 2026-12-09
+
+Packaged three owner-approved pixel-art world-map runtime techniques into `gd-shaders` as generic recipes: clump-masked tree wind gusts, mask-driven layered water, and a candlelit paper overview zoom. Moved the three rich recipes into a new reference (`references/living-map.md`) to keep `references/shader-recipes.md` compact. No script change.
+
+### Added
+- New reference `skills/gd-shaders/references/living-map.md` (linked from `gd-shaders/SKILL.md` §6 and `references/shader-recipes.md`):
+  - **Wind gusts on trees by clumps:** short vertex-sway summary followed by the clump-masked gust recipe (4–5 Voronoi clumps, darker eroded back canopy to seal seams, 1-px transparent margin, immobile trunk/roots locked to `clump_id = 0`, 1 whole art-pixel shift, 0.72 s gust in 160 ms steps with 80 ms band lag and 4.8 s calm / 2.4 s windy rest, per-tree world-x phase, close zooms only and static in winter), Godot 4 `canvas_item` sketch, common mistakes (unhidden static duplicate, unpadded border clipping, trunk outline not locked, missing contact shadow/winter variant, duplicate `class_name`), trial notes (ordinary forests kept static; slow continuous sway rejected as jitter), and multi-zoom/GIF/`shader_audit.py` checks.
+  - **Layered water driven by a baked mask:** short shimmer summary followed by the quantized RGB8 mask contract (`R` 6 depth steps, `G` dark north bank / bright shallow edge / natural-only damp rim, `B` narrow river / wide river or marsh / sea, plus the matching terrain/sand-bar generator `G`-channel contract and optional low-res `flow_map`), base-art water color gate, locked-palette config uniforms, restrained level-A defaults (2.0 Hz shore lap, 3.0 fps 2–3 px streaks, half-speed still ripples, hour-based `night_dim` sparkle cutoff), Godot 4 sketch, common mistakes (including the 2-px river pitfall where 1-px shores on both sides leave 0 px of animated core — keep ≥ 2 px core or one-sided shore; overview exit clobbering the water material via `set_season()`; damp rim leaking onto bridges/snow), trial notes (terrain bathymetry upgrade, level-B / hybrid depth alternatives), and verification checklist.
+  - **Paper map under candlelight (overview zoom):** dedicated far-zoom physical-paper architecture keeping close-zoom particles, static smoke icons, and multi-pass bloom off at overview zoom; three-layer stack (`overview_paper` surface shader for season LUT, 1-px river glint, domain-warped brush ink-wash zones, settlement-cleared drifting cloud shadows, and faint weather tint; integer `Node2D` ink overlay for dashed haloed march arrows, label-avoiding seal stamps, ink-dot regional weather, flags, coiled smoke, and 2×2 night lamp dots; single-pass `overview_candle` `SubViewport` with warm off-center candle falloff, darkened desk, and crisp non-bloom city halos), approved hybrid defaults (level B candle/wash/arrows/seals + level A clouds/weather), common mistakes (night rain vanishing in dark ink, duplicate smoke icons, label overlap, close-zoom material reset on exit), trial notes (pure A/B alternatives, LUT-ring quantization for strictly palette-locked lighting), and verification checklist.
+
+### Changed
+- `skills/gd-shaders/references/shader-recipes.md`: kept the short simple forms of recipes 7 and 8, added a short recipe 9 stub, and linked each to its full section in `references/living-map.md`.
+- `skills/gd-shaders/SKILL.md`: added one line in §6 linking `references/living-map.md`.
+
+### Not done
+- `shader_audit.py` unchanged: all three recipes pass existing checks (`filter_nearest`, no `==` on colors, `--images` on baked art and clean runtime captures).
+
 ## [0.8.8] - 2026-12-08
 
 Rules from a late round of layered portraits (headwear and armour for new faces, soot and road-dust overlays after a battle, grey strands in hair), 13 friction-log entries: six sorted into rule changes in two references, the rest already covered (layer boundaries, anchoring to the outer surface), specific to one project's tools, or tried on options the owner did not pick. No script change.

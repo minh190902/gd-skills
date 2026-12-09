@@ -99,6 +99,7 @@ Next: <one step>
 
 ## 6. Recipes
 Ready shader sketches (palette remap by LUT row, state flash and grey, outline from neighbors, ordered-dither dissolve, time-of-day row swap, speaker dimming, stepped wind sway, water shimmer on the pixel grid) and engine notes for Godot, Unity and web: [references/shader-recipes.md](references/shader-recipes.md). Adapt them to the project's existing shaders rather than adding a parallel system.
+Living-map runtime recipes (clump-masked tree wind gusts, mask-driven layered water, candlelit paper overview with ink marks and single-pass lighting): [references/living-map.md](references/living-map.md).
 
 ## Principles
 - **Style rules first, effects second.** An effect that breaks the pixel grid or the palette is a bug, however nice it looks in a still.

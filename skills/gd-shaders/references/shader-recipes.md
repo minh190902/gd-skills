@@ -111,7 +111,7 @@ void vertex() {
 }
 ```
 - `round` keeps the sprite on the grid; without it the pixels shimmer.
-- For one region only (a banner, a tree top), use a mask channel and offset UV in the fragment shader instead.
+- For large hero trees where the trunk must stay immobile and a continuous loop reads as jitter, use clump-masked wind gusts (1-px steps, 0.72 s gust + 4.8 s rest, darker back canopy): [references/living-map.md](living-map.md#1-wind-gusts-on-trees-by-clumps-pixel-palette-locked).
 
 ## 8. Water shimmer on the pixel grid (pixel)
 
@@ -122,6 +122,11 @@ float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 ...
 if (distance(c.rgb, water) < EPS && h12(vec2(floor(p.x - floor(t * 3.0)), p.y)) > 0.95) c.rgb = highlight;  // highlight = a palette entry
 ```
+- For world-map rivers, ponds, and coasts that need depth tiers, directional banks, damp rims, flow streaks, and dimmed night glints inside a locked palette, drive water from one quantized RGB mask: [references/living-map.md](living-map.md#2-layered-water-driven-by-a-baked-mask-pixel-palette-locked).
+
+## 9. Paper map under candlelight (overview zoom)
+
+At a far strategic zoom, keep the map as a physical paper sheet on a lit desk rather than a shrunken satellite view: replace close-zoom particles and multi-pass bloom with brushed ink-wash zones, ink-dot regional weather, hand-drawn march arrows, label-safe seal stamps, and a single-pass candlelight pool with crisp 2×2 settlement lamp dots: [references/living-map.md](living-map.md#3-paper-map-under-candlelight-overview-zoom).
 
 ## 3D games: the same ideas on surfaces
 
