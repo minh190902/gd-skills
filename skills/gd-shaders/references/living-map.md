@@ -103,7 +103,7 @@ void fragment() {
 			if (tc.a > 0.5) out_col = tc;
 		}
 	}
-	// If use_season_lut is true, remap out_col.rgb via season_lut (recipe 1) here
+	// If use_season_lut is true, remap out_col.rgb via season_lut (shader-recipes.md recipe 1) here
 	COLOR = out_col;
 }
 ```
