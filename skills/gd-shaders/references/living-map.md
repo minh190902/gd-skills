@@ -12,24 +12,27 @@ All sketches use Godot 4 `canvas_item` shading language with `filter_nearest` an
 
 ## 1. Wind gusts on trees by clumps (pixel, palette-locked)
 
-**Short form (grass, banners, small props):** offset `VERTEX.x` by `round(sin(t * 2.0 + VERTEX.y * 0.05) * strength * (1.0 - UV.y))` so movement snaps to whole art pixels. That breaks down on large trees: the whole silhouette wobbles as one slab, or the trunk bends away from its roots. For large hero trees, split the canopy into clumps with a baked mask and shift clumps in discrete wind gusts.
+**Short form (grass, banners, small props):** offset `VERTEX.x` by `round(sin(t * 2.0 + VERTEX.y * 0.05) * strength * (1.0 - UV.y))` so movement snaps to whole art pixels. That breaks down on large trees: the whole silhouette wobbles as one slab, or the trunk bends away from its roots. For large hero trees, segment the canopy into real leaf tufts, group whole tufts with a baked mask, and shift groups in discrete wind gusts.
 
 ### When to use / when not
-- **Use for:** landmark or hero trees (and similar multi-lobe foliage, ~18–32+ art px wide) viewed at close zoom levels on a pixel-art map, where calm readability matters between gusts.
-- **Do not use for:** dense background forest tiles (keep ordinary forests static so the map stays calm), far or medium zoom levels (1-px shifts shimmer when shrunk), winter bare-branch/snow variants, or sprites without a clear trunk/canopy split.
+- **Use for:** landmark or hero trees (and similar multi-tuft foliage, ~18–32+ art px wide) viewed at close zoom levels on a pixel-art map, where calm readability matters between gusts.
+- **Do not use for:** dense background forest tiles on a world map (keep ordinary world-map forests static so the map stays calm), far or medium zoom levels (1-px shifts shimmer when shrunk), winter bare-branch/snow variants, or sprites without a clear trunk/canopy split.
 
 ### Asset prep and mask channel contract
-Bake three aligned textures per tree kind (plus an optional static winter texture), all **padded by 1 art px of transparent margin on every side** so a 1-px clump shift never clips at the texture border (shift the sprite's draw offset by `-1` px on each axis; place any ground contact shadow on a flat ground layer beneath the tree).
+Bake three aligned textures per tree kind (plus an optional static winter texture), all **padded by 1 art px of transparent margin on every side** so a 1-px group shift never clips at the texture border (shift the sprite's draw offset by `-1` px on each axis; place any ground contact shadow on a flat ground layer beneath the tree).
 
 1. **Base sprite (`TEXTURE`):** full tree (canopy, trunk, roots), locked to the game's palette.
-2. **Back canopy (`back_tex`):** trunk copied pixel-for-pixel plus a solid dark canopy fill (the darkest step of the foliage ramp). Erode the back canopy by 1 px along the windward and top outer edges so the outer silhouette genuinely leans into the gust while interior gaps between shifting clumps stay sealed.
-3. **Clump mask (`clump_mask`, RGBA8, `filter_nearest`):** partition canopy pixels into **4–5 organic clumps** (e.g. Voronoi around lobe centers, followed by 2 passes of 4-neighbor orphan cleanup so no 1-px island detaches). Lock **all wood pixels and dark outline pixels touching wood** to `clump_id = 0`.
+2. **Back canopy (`back_tex`):** trunk copied pixel-for-pixel plus a solid dark canopy fill (the darkest step of the foliage ramp). **Erode the outer canopy edge in all 8 directions** (3×3 kernel, not only windward and top edges) so no back-layer pixel shows on bright outer rims when tufts shift, while interior crevices between tufts stay sealed. Sweep all gust states (including horizontal flip if used) to patch any enclosed interior canopy hole (`0` holes) and trim any remaining back pixel that exposes along the outer silhouette.
+3. **Clump mask (`clump_mask`, RGBA8, `filter_nearest`):** segment **real leaf tufts first**, then group whole tufts into **3–5 sway groups** along the wind direction. **Do not use Voronoi or geometric distance growth around 4–5 lobe centers — it slices straight across real leaf tufts** (over 40 % of tufts cut in testing).
+   - **Step A — Segment real leaf tufts:** separate canopy foliage above the dark-crevice lightness floor (e.g. Lab `L* > 24`). Inside each foliage mass, seed bright crowns by lowering the lightness threshold step by step with mass size (e.g. `L* > 48` first for very large masses `≥ 420 px`, then `41`, then `35` for masses `≥ 120 px`, keeping cores `≥ 12 px` until at least 2 seeds appear). Grow regions from those seeds with **Dijkstra where darker pixels cost more** (e.g. step cost `1 + 4 · clamp((L_hi − L) / (L_hi − L_lo), 0, 1)²` on 4-neighbors), so borders settle into dark crevices rather than straight cuts. Assign deep-shadow pixels (`L* ≤ 24`) to the nearest adjacent tuft (bounded BFS up to ~8 steps, keeping standalone deep-shadow patches `≥ 12 px` as their own shadow tuft, then nearest-tuft snap for any remaining crevice pixels). Merge every tuft under **`~12 px`** into the neighbor sharing the longest edge (or nearest tuft if isolated).
+   - **Step B — Group whole tufts into 3–5 sway groups (never split a tuft):** treat each tuft as indivisible so every pixel of a tuft gets the same `(group_id, band, motion)`. Seed groups along the wind axis by area quantiles, then refine on the **tuft adjacency graph**: penalize group borders crossing bright-bright adjacent pixel pairs (e.g. both pixels `L* > 28`), balance group area, and require **every group to keep at least one outer/rim tuft**. Order the final 3–5 groups along the wind direction. Targets: **`0` tufts cut** and **`≥ 95 %` of group-border length on dark crevices** (`min(L1, L2) ≤ 28`).
+   - **Lock wood:** assign **all wood pixels and dark outline pixels touching wood** to `clump_id = 0`.
 
 | Channel | Encoded values (0–255) | Meaning |
 |---|---|---|
-| **R** (clump ID) | `0` = trunk & roots (immobile); `40..240` = `clump_id * 40` (clumps 1..6) | Which clump owns the pixel (`A == 0` is transparent) |
-| **G** (wave band) | `0, 51, 102, 153, 204, 255` (`band * 51`) | Phase delay band ordered along the wind direction |
-| **B** (motion) | `0` = static; `128` = horizontal shift only (lower/outer edges); `255` = horizontal + 1-px upward lift at mid-gust (upper crown) | Vertical lift permission |
+| **R** (group ID) | `0` = trunk & roots (immobile); `40..200` = `group_id * 40` (groups 1..5; up to `240` for 6) | Which whole-tuft sway group owns the pixel (`A == 0` is transparent) |
+| **G** (wave band) | `0, 51, 102, 153, 204` (`band * 51`, `band = group_id - 1`) | Phase delay band ordered along the wind direction |
+| **B** (motion) | `0` = static (trunk/roots); `64` = core tuft near trunk/center — sways horizontally at normal strength and stays still at light strength (*trial note*: lets one mask serve two strengths; not yet owner-approved in game); `128` = outer rim tuft (horizontal shift only); `255` = upper/crown rim tuft (horizontal shift + 1-px upward lift at mid-gust) | Motion tier and vertical lift permission |
 | **A** | `255` on opaque sprite pixels, `0` outside | Occupancy |
 
 ### Shader sketch (Godot 4 `canvas_item`)
@@ -38,7 +41,7 @@ shader_type canvas_item;
 
 uniform sampler2D back_tex : filter_nearest;
 uniform sampler2D clump_mask : filter_nearest;
-uniform int wind_mode = 1;           // 0 = still (far zoom / winter), 1 = gust + rest
+uniform int wind_mode = 1;           // 0 = still (far zoom / winter), 1 = normal gust, 2 = light gust (trial: outer rims only)
 uniform float wind_time = 0.0;
 uniform float tree_phase = 0.0;      // per-tree phase from world x, e.g. fmod(x / 160.0, 2.5)
 uniform float step_sec = 0.16;       // 160 ms per step
@@ -85,7 +88,8 @@ void fragment() {
 				vec4 m = texelFetch(clump_mask, src, 0);
 				int cid = read_clump(m);
 				if (cid >= 1 && cid <= clump_count) {
-					ivec2 exp_d = band_offset(read_band(m), m.b > 0.75);
+					bool can_move = (wind_mode == 2) ? (m.b > 0.40) : (m.b > 0.18);
+					ivec2 exp_d = can_move ? band_offset(read_band(m), m.b > 0.75) : ivec2(0);
 					if (exp_d == cands[i]) {
 						vec4 fc = texelFetch(TEXTURE, src, 0);
 						if (fc.a > 0.5) out_col = fc;
@@ -105,23 +109,29 @@ void fragment() {
 ```
 
 ### Default numbers and why
-- **1 whole art pixel per clump** (`ivec2` shift via `texelFetch`): preserves the pixel grid; sub-pixel shifts blur, and 2-px shifts tear small canopies apart.
+- **1 whole art pixel per group** (`ivec2` shift via `texelFetch`): preserves the pixel grid; sub-pixel shifts blur, and 2-px shifts tear small canopies apart.
 - **Gust `0.72 s` in `160 ms` even steps, `80 ms` band lag, then `4.8 s` stillness (`2.4 s` in rain/wind):** a slow continuous 1-px loop (e.g. 1.6 s cycle at 400 ms per step) reads as jitter/crawl on a static map. Fast, even steps under a second followed by stillness read as a breeze and keep the map calm to scan.
 - **Per-tree phase from world `x`** (e.g. `fmod(x / 160.0, 2.5)`): gusts sweep naturally across the screen instead of every tree pulsing in unison.
 - **Close zooms only (`wind_mode = 0` at medium/far zoom and winter):** prevents far-zoom shimmer and keeps bare winter branches still; when `wind_mode == 0`, output matches the base sprite pixel for pixel.
 
 ### Common mistakes
+- **Partitioning with Voronoi or lobe centers:** slices across real leaf tufts so clusters tear mid-lobe during gusts; segment real tufts first and group whole tufts along dark crevices.
+- **Eroding `back_tex` only on windward and top edges:** leaves dark 1-px back-layer pixels exposed on bright rims when outer tufts shift; erode all 8 directions instead.
 - **Static duplicate left visible underneath:** if the animated tree replaces a static map prop, hide the static sprite whenever the swaying layer is active; otherwise static edges peek out by 1 px during gusts.
 - **Missing 1-px transparent padding:** shifted canopy edges clip against the texture boundary.
 - **Trunk outline not locked to `clump_id = 0`:** dark outline pixels touching wood shift with the canopy and detach from the trunk.
 - **Missing foot shadow or bad placement:** newly added swaying trees still need a ground contact shadow (with a winter variant) and clear space away from nearby roofs and UI labels.
 - **Duplicate `class_name`:** remove `class_name` from any prototype script left in a tools folder when promoting the layer script into the main scene folder.
-- **Trial note:** extending clump gusts to ordinary background forest clusters was not shown to the owner (ordinary forests stayed static). Slow continuous sway (1.6 s loop) was rejected on a world map; only trial it in close-up foreground scenes where the camera is not static.
+- **Trial notes:**
+  - Blue-channel level `64` for core tufts (`wind_mode = 2` light strength, where only outer/crown rims sway) lets one mask serve two strengths, but is a trial note until the owner approves it in game.
+  - On a close, static scene, swaying whole forests by tile groups may be fine (ordinary world-map forests stayed static); this is a trial note, not a rule, until the owner has seen it in game.
+  - Slow continuous sway (1.6 s loop) was rejected on a world map; only trial it in close-up foreground scenes where the camera is not static.
 
 ### How to check
-1. **Multi-zoom & season stills:** capture at every zoom level (far, medium, close) and in winter, comparing rest vs peak-gust timestamps. At medium/far zoom and in winter, pixel diff must be **0 px**.
-2. **Motion GIF:** record a real-time GIF at close zoom (e.g. 80 ms/frame across one full gust + rest cycle, ~5.5 s). Diff the trunk/root box across all frames (**`diff = 0 px`**) and confirm active motion lasts under 1 s followed by continuous stillness.
-3. **Shader and palette audit:** run `python -I <skill_dir>/scripts/shader_audit.py <game_root> --strict` (0 filter/equality problems) and `--images` on the baked tree PNGs plus a clean runtime capture (free-color post-lighting/clouds off) → **0 off-palette pixels**.
+1. **Mask & back-layer metrics (offline bake check):** measure **tufts cut = `0`** (every real leaf tuft stays inside one sway group) and **% of group border on dark crevices ≥ 95 %** (adjacent cross-group pairs with `min(L1, L2) ≤ 28`), plus `0` back-layer pixels exposed on bright outer rims and `0` new enclosed canopy holes across all gust states. An autumn canopy is sparser, so it needs its own mask, never the summer one.
+2. **Multi-zoom & season stills:** capture at every zoom level (far, medium, close) and in winter, comparing rest vs peak-gust timestamps. At medium/far zoom and in winter, pixel diff must be **0 px**.
+3. **Motion GIF:** record a real-time GIF at close zoom (e.g. 80 ms/frame across one full gust + rest cycle, ~5.5 s). Diff the trunk/root box across all frames (**`diff = 0 px`**) and confirm active motion lasts under 1 s followed by continuous stillness.
+4. **Shader and palette audit:** run `python -I <skill_dir>/scripts/shader_audit.py <game_root> --strict` (0 filter/equality problems) and `--images` on the baked tree PNGs plus a clean runtime capture (free-color post-lighting/clouds off) → **0 off-palette pixels**.
 
 ---
 
