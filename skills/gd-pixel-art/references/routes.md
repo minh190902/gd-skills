@@ -7,7 +7,7 @@ Each route ends at the same gate: the art sits on one whole-pixel grid, uses the
 - [Code route](#code-route) (props: [hand-drawn character grid](#hand-drawn-character-grid))
 - [3D render to pixel](#3d-render-to-pixel)
 - [AI image to pixel](#ai-image-to-pixel) (scene art: [clean up after forcing](#ai-scene-art-clean-up-after-forcing); organic assets: [key, pack, lock](#ai-organic-assets-key-pack-lock))
-- [Hybrids that worked](#hybrids-that-worked)
+- [Hybrids that worked](#hybrids-that-worked) (animated units: [hybrid frame route](animated-units.md))
 - [Layered assets](#layered-assets)
 - [Licence chain and records](#licence-chain-and-records)
 - [Bake chain hygiene](#bake-chain-hygiene)
@@ -88,6 +88,7 @@ For standalone organic shapes (trees, bushes, rocks, organic props) painted larg
 
 ## Hybrids that worked
 - 3D body + code-drawn head template: readable faces at unit size, frames from the rig.
+- 3D rig passes + AI keyframes (hybrid frame): the rig exports UV, depth, material and socket passes per frame; AI trace-and-polishes 3-5 keyframes per motion in one image; code back-projects them into the texture and spreads them to every frame by UV, with rigid parts (head, weapon tip) as stamps. Painted quality with walk flicker about half that of per-strip AI repaints: [animated-units.md](animated-units.md).
 - 3D or code layout + AI material: scenes with correct composition and painted texture.
 - 3D for shape + code for thin details: props and buildings with clean shafts and rails.
 - Code base face + AI as a feature source (eyes, beard shapes), placed into feature boxes: portraits with identity and a shared structure.

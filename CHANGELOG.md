@@ -2,6 +2,28 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.9.0] - 2026-12-12
+
+Packaged an owner-approved workflow for animated units into `gd-pixel-art`: the hybrid frame route, where a 3D rig carries a few AI-painted keyframes to every frame by UV lookup, from a ten-round campaign on one infantry unit (18 frames, three factions) with independent re-measurement. No script change.
+
+### Added
+- New reference `skills/gd-pixel-art/references/animated-units.md`:
+  - Why neither a pure 3D render (crude colour patches) nor an AI repaint per strip (weapon shape and face drift, walk flicker 34 %) nor per-frame code patching holds up; four architectures compared (strip repaint, pure UV lookup, paper doll, hybrid frame) on consistency, quality, AI calls, factions, new motions and runtime.
+  - The pipeline: one rig per body type with a pose library; per-frame UV (+ island), depth, material id, part id, normal and socket passes; 3-5 keyframes per motion group repainted by AI in one image with a trace-and-polish prompt (keep silhouette, pose, grid, palette; polish face, hands, clusters; a free redraw changed the pose and added a full black outline); post-processing to grid, palette and the pre-AI alpha; back-projection into the texture and propagation by UV; head and weapon tip as stamps placed by socket and depth; thin shafts drawn 1 px in two tones; temporal flip-kill and 8-neighbour cleanup; decoding to (material, tone) arbitrated by the material pass so faction swap is a LUT.
+  - Lighting for units: keep the painted shading (runtime normal lighting dropped match from about 91 % to 79 % and speckled cloth); sun variants by a ±1 tone shift and a night tone ramp with a 1-px warm rim, both marked as trial notes.
+  - What failed: per-frame code patching (diminishing returns), a turnaround sheet to fill texture holes, AI-drawn hand stamps and rotated weapon stamps at horizontal angles, UV lookup for hands.
+  - Cost model (about one AI call per motion group against one per strip) and a measurement recipe: overlap and motion-compensated flicker, similarity over the silhouette union, 8-neighbour orphans, weapon-tip IoU, head identity, with the lenient definitions that inverted rankings (intersection similarity, 4-neighbour orphans, "same part" flicker).
+  - Licence notes on tools researched for the route (UV unwrapping for pixel texels, pixel fixers, palette swap, open-model options and their terms).
+
+### Changed
+- `SKILL.md`: a "Hybrid frame" row in the route table, a pointer from the animation step in Workflow B, and one anti-pattern row.
+- `references/routes.md`: the hybrid frame route under "Hybrids that worked".
+- `references/lighting-variants.md`: the untested idea about units replaced by a pointer to the unit lighting trial note.
+- `references/review-loop.md`: lenient metric definitions under "Metrics in a review".
+
+### Not done
+- `pixel_check.py` and `compare_sheet.py` unchanged: flicker and similarity measures need per-frame part and material passes the checker does not have.
+
 ## [0.8.9] - 2026-12-09
 
 Packaged three owner-approved pixel-art world-map runtime techniques into `gd-shaders` as generic recipes: clump-masked tree wind gusts, mask-driven layered water, and a candlelit paper overview zoom. Moved the three rich recipes into a new reference (`references/living-map.md`) to keep `references/shader-recipes.md` compact. No script change.

@@ -107,6 +107,7 @@ Run it whenever the bake chain changes shape (layers split out, a step moved or 
 - When an approved asset fails a metric, keep the failure visible and decide it with the owner. Do not tune the checker silently, and never deform approved art to pass: change the world around it or change the rule with a recorded reason.
 - State measurement conditions: a night darkness share measured with fires lit and without differed by 8 points.
 - A measurement that could not be made is "not measured", never a pass. A mouth-width check on a face whose moustache covered the mouth measured a tiny mouth and reported 0 problems; a family check run with a path that matched no family rule used the defaults and reported 0 problems. The project's checkers say what they could not measure (`pixel_check.py` stops on a `--match-as` that matches no rule and fails an image with nothing to check: `not-measured`).
+- A lenient definition can invert a ranking: similarity over the intersection of silhouettes instead of the union, orphans by 4 neighbours (every 1-px diagonal counts), flicker over "same part" pixels only. Definitions for animation frames: [animated-units.md](animated-units.md#measuring-frames-honestly).
 - Measure a metric at the stage it describes. An outline or voice metric measured on the final image, after the ground-contact step darkened the base, failed wide flat objects (banks, low roofs) whose long base dominates: measure before that step or skip the base rows, and record which.
 
 ## Stop rule

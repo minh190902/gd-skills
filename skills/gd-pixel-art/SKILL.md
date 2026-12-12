@@ -47,6 +47,7 @@ Every route is open; choose per family **by a small experiment on one real asset
 | **3D render → pixel** | units with many frames, buildings, anything that must hold one camera angle | thin details (they break up), small faces | oblique camera fixed for the game, id and shade passes, tiers by percentile, fixes for render faults |
 | **AI image → pixel** | portraits, scene and cover art, material painted over a layout | many assets that must match, exact sizes, animation frames | licence chain, pixel fixer, palette lock by zone, declaration |
 | **Hybrid** | 3D or code for shape and layout, AI for material; 3D for shape, code for thin details | — | one owner of each layer; see `references/routes.md` |
+| **Hybrid frame** (animated units: rig passes + AI keyframes spread by UV) | units with many frames that must look hand-painted and stay identical frame to frame | one-off stills | trace-and-polish keyframes, stamps for rigid parts, honest flicker metrics: [animated-units.md](references/animated-units.md) |
 | **Layered asset** (base + worn or held parts: face + headwear, unit + weapon) | many variants from shared bases | parts that ignore the layer under them | split at the 3D block level when there are blocks, outline and check the composite: [routes.md](references/routes.md#layered-assets) |
 
 Before excluding a route ("AI cannot do pixel art", "3D looks plastic"), try it once on one asset. Before shipping a route, confirm its licence. Details, steps per route and failure modes: [references/routes.md](references/routes.md).
@@ -82,7 +83,7 @@ For a new asset or family, lock:
 2. Work at art resolution: draw, light, rotate and composite on the art grid, then scale by a whole number with nearest filtering. Light computed at screen resolution and then snapped breaks the grid.
 3. Keep alpha 0 or 255. Fades are dither or removing pixels, not alpha.
 4. Shade with the family's recipe (same steps, same light, same brightness band as the approved sibling). A second shading recipe in the same screen reads as a second art set.
-5. Animation: bake every frame from a skeleton or rig at bake time; no runtime interpolation, no rotating pre-baked pixel pieces in the engine (both break the grid and flicker). Bake the light per frame. One facing plus a horizontal flip, anchors on whole pixels. Outline the composed figure, not each layer. Frame budget and timing: [references/eye-rules.md](references/eye-rules.md).
+5. Animation: bake every frame from a skeleton or rig at bake time; no runtime interpolation, no rotating pre-baked pixel pieces in the engine (both break the grid and flicker). Bake the light per frame. One facing plus a horizontal flip, anchors on whole pixels. Outline the composed figure, not each layer. Units that need painted quality across many frames: the hybrid frame route ([references/animated-units.md](references/animated-units.md)). Frame budget and timing: [references/eye-rules.md](references/eye-rules.md).
 6. Make the bake reproducible: script, inputs, seed. Raw art (renders, AI originals) lives outside git; the repo keeps the scripts, the baked output and small thumbnails. Approved outputs are pinned so a rerun of the chain cannot overwrite them; candidates run through the chain into a scratch folder; global passes (brighten, tint) run before the layers they must not touch: [references/routes.md](references/routes.md#bake-chain-hygiene).
 7. Temporary assets (placeholders, art from tools without a clean licence) are marked as temporary in their file or folder name and in the provenance table, and a check keeps them out of release builds.
 
@@ -183,6 +184,7 @@ Hard rules (the full chain, cost order and records: [references/routes.md](refer
 | A blocking flaw filed as a watch item | Reads as another object, broken grid, wrong scale: blocking |
 | Pre-darkening a night sprite (double-darkened under night ambient) | Draw night unlit at normal brightness; add a runtime-ambient simulation row on the sheet |
 | Outlining the ground-contact edge of a prop or tree | Leave the base unoutlined; ground with a 2-3 step contact shadow, earth-blended base edge and irregular grass |
+| AI repainting every animation strip, or patching frames one by one in code | AI paints a few keyframes per motion; UV, sockets and stamps carry them to every frame ([animated-units.md](references/animated-units.md)) |
 | Trusting exit code 0 from a scripted/headless CLI call | Pass absolute config paths (`--settings`) and check the log and output files |
 
 ## Report format

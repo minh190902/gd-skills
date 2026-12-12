@@ -12,7 +12,7 @@ Give volume-bearing assets (trees, bushes, buildings, standing props) one baked 
 - **Afternoon (sun from left / west):** lit on the left face, shaded on the right, cast shadow leaning right.
 - **Night (unlit):** no directional sun, no cast shadow.
 
-The engine selects the variant for the hour, then layers runtime ambient tinting and dynamic point lights (torches, lanterns, fires) on top. How to change variants (a cut or a blend) is a per-game decision. *(Untested idea: moving units keep one sprite and only their cast shadow follows the active sun vector.)*
+The engine selects the variant for the hour, then layers runtime ambient tinting and dynamic point lights (torches, lanterns, fires) on top. How to change variants (a cut or a blend) is a per-game decision. Animated units keep their painted shading and get one baked set per sun direction by a ±1 tone shift from the normal, plus a night tone ramp with a 1-px warm rim (trial note, not yet signed off by eye): [animated-units.md](animated-units.md#lighting-for-units).
 
 ## Night is unlit, never pre-darkened
 Draw the night variant with **no directional sun** at **normal material brightness**: no sunlit highlight face and no one-sided shadow. Darkness and cool night hues are the runtime ambient pass's job.
