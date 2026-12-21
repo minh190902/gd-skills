@@ -1,0 +1,7 @@
+{
+  "topic": "planted problems",
+  "poses": [
+    {"image": 1, "view": "side", "measures": {"grip_gap_sw": "wide", "shaft_deg": 400, "rear_hand_at": "knee", "gripgap": 1.1}},
+    {"image": 2, "view": "sideways", "measures": {"grip_gap_sw": 1.0}}
+  ]
+}

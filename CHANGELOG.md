@@ -2,6 +2,23 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.10.0] - 2026-12-21
+
+New skill `gd-pose-ref`: find pose references and read them into numbers for a 3D pose or animation config and a checker, before any art is made. Born from a two-hand spear pose that read as "three arms" at game size until real grips were measured.
+
+### Added
+- `skills/gd-pose-ref/SKILL.md`: when to use (a new motion or weapon, a 3D pose that looks wrong for no clear reason, user-shared references); two rules on top (references are eye-only and never go into an image or video model, the repo or a trace; a range over many bodies beats one striking photo); an eight-step workflow from topic to config, pose card and eye check; a generic worked example; anti-patterns.
+- `references/finding-references.md`: sources (Pinterest first, pose libraries, historical martial arts, sports, figure-drawing plates); route 1 with a signed-in browser tool (read that tool's skill first, pins one by one at human pace, no bulk download, never sign in or type a password for the user) and route 2 with images the user saves; search terms per pose type (polearm grip, thrust, staff, bow, crossbow, sword and shield, run cycles, carrying, hit reactions, idle, mounted); usability rules; the folder layout with `sources.json`.
+- `references/reading-poses.md`: body-unit rulers (shoulder width from the head in side views, body height), the measure keys and their units, reading order, from ranges to key poses, variants and checker bands, the spear worked example with ranges, common misreadings.
+- `scripts/contact_sheet.py`: numbered contact sheet of a folder or list of images, source URL per number from `sources.json`, `--grid N` height bands, `--mirror` to face one way, `--cols`, `--cell`; stdlib PNG decoder, Pillow used when installed for JPEG/WebP/GIF/BMP and EXIF rotation. Problems `unreadable`, `bad-sources`; notes `no-sources-file`, `no-source`, `small`, `too-many`.
+- `scripts/pose_ranges.py`: pose notes to n / min / median / max per numeric measure (with image numbers) and counts per named measure, `--view` filter, `use: false` skipped. Problems `not-a-number`, `out-of-range`, `bad-value`; notes `unknown-measure`, `few-samples`.
+- Templates: `sources.json`, `pose_notes.json`, `pose-card.md`.
+- Tests: `ContactSheetTest`, `PoseRangesTest`, fixture `tests/fixtures/pose_ref/`.
+
+### Changed
+- `gd-core` routing table, README (skills table, tools, counts), install profile `coding` and the plugin descriptions list the new skill.
+- `gd-pixel-art` Workflow B step 5: key poses come from numbers read off real references (`gd-pose-ref`).
+
 ## [0.9.0] - 2026-12-12
 
 Packaged an owner-approved workflow for animated units into `gd-pixel-art`: the hybrid frame route, where a 3D rig carries a few AI-painted keyframes to every frame by UV lookup, from a ten-round campaign on one infantry unit (18 frames, three factions) with independent re-measurement. No script change.

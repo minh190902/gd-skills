@@ -69,6 +69,7 @@ Decisions the user must make are presented as decision cards: [references/decisi
 | A creative choice left open (twist, names, setting detail, art direction, asset subject, game text), "too generic", "how do we stand out" | `gd-originality` |
 | Many variants of an asset (recolors, faction colors, unit states, time of day, effects), "what is a shader", blur from texture filtering, colors drifting off the palette at runtime | `gd-shaders` |
 | Draw, generate, pixelize or review pixel art (units, tiles, props, portraits, effects, scenes), source art that looks blurry, floating, noisy or mismatched, choosing between art variants, AI images for game art | `gd-pixel-art` |
+| A pose for a new motion or weapon (two-hand spear, bow draw, sword and shield, run cycle), a 3D pose that looks wrong for no clear reason, reference images to read into pose numbers | `gd-pose-ref` (then `gd-pixel-art`) |
 | Evaluate an existing feature: keep, merge or cut | `/gd-feature-audit` (manual) |
 | Plan a test, process feedback | `/gd-playtest` (manual) |
 | Analyze a reference game / competitor | `/gd-game-analysis` (manual) |

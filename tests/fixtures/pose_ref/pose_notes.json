@@ -1,0 +1,16 @@
+{
+  "topic": "two-hand polearm guard",
+  "facing": "right",
+  "poses": [
+    {"image": 1, "view": "side", "use": true,
+     "measures": {"grip": "two_hand", "grip_gap_sw": 1.0, "rear_hand_at": "hip", "shaft_deg": 10, "torso_turn_deg": 40}},
+    {"image": 2, "view": "three_quarter", "use": true,
+     "measures": {"grip": "two_hand", "grip_gap_sw": 1.5, "rear_hand_at": "hip", "shaft_deg": 20, "torso_turn_deg": 60}},
+    {"image": 3, "view": "side", "use": true,
+     "measures": {"grip": "two_hand", "grip_gap_sw": 1.2, "rear_hand_at": "waist", "shaft_deg": 0, "torso_turn_deg": null}},
+    {"image": 4, "view": "front", "use": true,
+     "measures": {"grip_gap_sw": 0.3, "shaft_deg": 45}},
+    {"image": 5, "view": "side", "use": false,
+     "measures": {"grip_gap_sw": 3.9}}
+  ]
+}

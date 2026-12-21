@@ -12,7 +12,7 @@
 Profiles (fewer skills = fewer descriptions in the agent's context at every session start):
   full    every skill
   coding  daily coding and pixel art: core, status, design-review, unstuck, prototype, feature-spec,
-          originality, shaders, pixel-art
+          originality, shaders, pixel-art, pose-ref
   design  coding + pipeline, narrative-design, economy-balance, pacing-progression, ux-audit
   launch  core, status, feature-audit, ux-audit, playtest, production-plan, go-to-market
 gd-* folders outside the chosen profile are removed from the destination, and the rules block keeps only
@@ -44,7 +44,7 @@ TEMPLATES = SKILLS / "gd-core" / "templates" / "project"
 BEGIN, END = "<!-- gd-skills:begin -->", "<!-- gd-skills:end -->"
 ALL = sorted(p.name for p in SKILLS.iterdir() if p.is_dir() and p.name.startswith("gd-"))
 CODING = ["gd-core", "gd-status", "gd-design-review", "gd-unstuck", "gd-prototype", "gd-feature-spec",
-          "gd-originality", "gd-shaders", "gd-pixel-art"]
+          "gd-originality", "gd-shaders", "gd-pixel-art", "gd-pose-ref"]
 PROFILES = {
     "full": ALL,
     "coding": CODING,

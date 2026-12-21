@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.8.6-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
-A set of 19 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
+A set of 20 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
 - **challenges ideas** with evidence instead of nodding along by default;
 - **stops a new feature from breaking the logic of another**, using a map of who writes/reads state;
@@ -46,6 +46,7 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 |---|---|---|
 | `gd-shaders` | auto | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
 | `gd-pixel-art` | auto | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, AI licence and disclosure records |
+| `gd-pose-ref` | auto | A pose for a new motion or weapon, or a 3D pose that looks wrong: find references (Pinterest via a signed-in browser, or saved by the user), read them into numbers on a contact sheet, min/median/max ranges for the pose config and checker; references stay eye-only |
 | `gd-ux-audit` | auto | Screen audits, S1–S4 severity |
 | `/gd-feature-audit` | manual | Keep, merge or cut features; overlap matrix |
 | `/gd-playtest` | manual | Test plans, result triage, decision log |
@@ -81,8 +82,8 @@ python gd-skills/tools/install.py --target <game_repo> --init <game_dir>
 
   | Profile | Skills |
   |---|---|
-  | `full` | all 19 |
-  | `coding` | core, status, design-review, unstuck, prototype, feature-spec, originality, shaders, pixel-art |
+  | `full` | all 20 |
+  | `coding` | core, status, design-review, unstuck, prototype, feature-spec, originality, shaders, pixel-art, pose-ref |
   | `design` | `coding` + pipeline, narrative-design, economy-balance, pacing-progression, ux-audit |
   | `launch` | core, status, `/gd-feature-audit`, ux-audit, `/gd-playtest`, `/gd-production-plan`, `/gd-go-to-market` |
 - `--agents`: also copies the skills to `<repo>/.agents/skills/` (see [Other agents](#other-agents)).
@@ -137,6 +138,9 @@ python -I skills/gd-shaders/scripts/shader_audit.py <game_root> [--images shots/
 python -I skills/gd-pixel-art/scripts/pixel_check.py <art_or_captures>... [--scale 3] [--max-colors 26] [--frame-width N] [--ignore-box X0,Y0,X1,Y1] [--match-as art/units/] [--strict]
 # Lettered comparison sheet of art options at whole-number zooms (writes a PNG); assets x states grid, frame strips
 python -I skills/gd-pixel-art/scripts/compare_sheet.py sheet.png now.png a.png b.png [--zoom 1,2,3] [--diff] [--keep-rows N] [--cols N | --strip W] [--ref IMG] [--append IMG] [--caption A=TEXT --font F.ttf] [--row-caption R=TEXT] [--crop X0,Y0,X1,Y1]
+# Pose references: numbered contact sheet (sources printed per number); pose notes to min/median/max ranges
+python -I skills/gd-pose-ref/scripts/contact_sheet.py sheet.png <refs>/pose/spear-guard/ [--grid 8] [--mirror 3,7] [--cols 5] [--cell 300x400]
+python -I skills/gd-pose-ref/scripts/pose_ranges.py <refs>/pose/spear-guard/pose_notes.json [--view side,three_quarter] [--json]
 ```
 State changed through a signal, an event bus or a shared resource is invisible to `system_map.py`. Mark it in the file that does the change, one comment per line: `# @gd-writes: GameState.gold, reputation` (GDScript) or `// @gd-reads: GameState.day` (TypeScript / JavaScript). The file's system then counts as a writer or reader; a misspelt name is reported with its path and line. Details: `skills/gd-design-review/references/system-map.md`.
 
@@ -176,7 +180,7 @@ gd-skills owns the **design process**: stages, decisions, reviews, balance, play
 gd-skills/
 ├── .claude-plugin/          # plugin.json + marketplace.json (Claude Code plugin)
 ├── .github/workflows/ci.yml # validate + tests (one cheap Linux job)
-├── skills/                  # 19 gd-* skills (SKILL.md + references/ templates/ scripts/)
+├── skills/                  # 20 gd-* skills (SKILL.md + references/ templates/ scripts/)
 │   └── gd-core/templates/project/   # design dir skeleton for each game
 ├── tools/
 │   ├── install.py           # install into a repo / globally, initialize the design dir

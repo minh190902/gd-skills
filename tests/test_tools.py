@@ -1832,7 +1832,7 @@ class InstallTest(unittest.TestCase):
             for _ in range(2):
                 run(INSTALL, "--target", repo, "--init", game)
             skills = sorted(p.name for p in (repo / ".claude" / "skills").iterdir() if p.is_dir())
-            self.assertEqual(len(skills), 19)
+            self.assertEqual(len(skills), 20)
             self.assertTrue((game / "docs" / "design" / "PROJECT.md").exists())
             self.assertTrue((game / "docs" / "design" / "ROADMAP.md").exists())
             self.assertFalse((game / "docs" / "design" / "CLAUDE.snippet.md").exists())
@@ -1879,7 +1879,7 @@ class InstallTest(unittest.TestCase):
             run(INSTALL, "--target", repo, "--profile", "coding")
             self.assertEqual(self.installed(repo), sorted([
                 "gd-core", "gd-status", "gd-design-review", "gd-unstuck", "gd-prototype", "gd-feature-spec",
-                "gd-originality", "gd-shaders", "gd-pixel-art"]))
+                "gd-originality", "gd-shaders", "gd-pixel-art", "gd-pose-ref"]))
             self.assertIn("profile: coding", (repo / ".claude" / "skills" / ".gd-skills-version")
                           .read_text(encoding="utf-8"))
             (repo / ".claude" / "skills" / "my-own-skill").mkdir()          # not a gd-* folder: kept
@@ -1889,7 +1889,7 @@ class InstallTest(unittest.TestCase):
                 "gd-core", "gd-status", "gd-feature-audit", "gd-ux-audit", "gd-playtest", "gd-production-plan",
                 "gd-go-to-market", "my-own-skill"]))
             run(INSTALL, "--target", repo)                                   # default profile: full
-            self.assertEqual(len([n for n in self.installed(repo) if n.startswith("gd-")]), 19)
+            self.assertEqual(len([n for n in self.installed(repo) if n.startswith("gd-")]), 20)
 
     def test_dry_run_reports_removals_and_changes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1977,7 +1977,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_catches_new_skill_missing_from_routing_and_readme(self):
         with tempfile.TemporaryDirectory() as d:
-            root = self.broken_copy(d, "README.md", "A set of 19 skills", "A set of 20 skills")
+            root = self.broken_copy(d, "README.md", "A set of 20 skills", "A set of 21 skills")
             new = root / "skills" / "gd-newthing"
             new.mkdir()
             new.joinpath("SKILL.md").write_bytes(
@@ -2011,6 +2011,165 @@ class ValidateTest(unittest.TestCase):
     def test_catches_yaml_breaking_description(self):
         self.assert_caught("skills/gd-status/SKILL.md", "description: ", "description: Status: ",
                            "must not contain ': '")
+
+
+CONTACT_SHEET = REPO / "skills" / "gd-pose-ref" / "scripts" / "contact_sheet.py"
+POSE_RANGES = REPO / "skills" / "gd-pose-ref" / "scripts" / "pose_ranges.py"
+POSE_FIXTURE = REPO / "tests" / "fixtures" / "pose_ref"
+
+
+def pillow_available():
+    try:
+        import PIL.Image  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+class ContactSheetTest(unittest.TestCase):
+    def read(self, path):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("contact_sheet_for_tests", CONTACT_SHEET)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.read_png(Path(path))
+
+    def folder(self, d):
+        """a.png (red, left half dark) with a source, b.png (blue, half transparent) without one."""
+        root = Path(d) / "spear"
+        root.mkdir()
+        write_png(root / "a.png", [[(20, 20, 20, 255)] * 4 + [(200, 30, 30, 255)] * 4 for _ in range(12)])
+        write_png(root / "b.png", [[(30, 30, 200, 255)] * 10 for _ in range(5)] +
+                  [[(0, 0, 0, 0)] * 10 for _ in range(5)])
+        shutil.copy(POSE_FIXTURE / "sources.json", root / "sources.json")
+        return root
+
+    def test_numbers_sources_and_layout(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.folder(d)
+            out = Path(d) / "sheet.png"
+            code, text = run_rc(CONTACT_SHEET, out, root, "--cell", "60x60", "--bg", "ffffff",
+                                "--no-pillow", "--json")
+            self.assertEqual(code, 0, text)                  # no-source and small are notes only
+            rep = json.loads(text)
+            self.assertEqual(rep["tool"], "contact_sheet")
+            self.assertEqual(rep["backend"], "stdlib")
+            self.assertEqual([(c["n"], Path(c["file"]).name) for c in rep["cells"]], [(1, "a.png"), (2, "b.png")])
+            self.assertEqual(rep["cells"][0]["source"], "https://example.com/pin/1/")
+            self.assertIsNone(rep["cells"][1]["source"])
+            kinds = sorted(n["kind"] for n in rep["notes"])
+            self.assertEqual(kinds, ["no-source", "small", "small"])
+            w, h, rows = self.read(out)
+            self.assertEqual([w, h], rep["size"])
+            x0, y0, x1, y1 = rep["cells"][0]["box"]
+            self.assertEqual((x1 - x0 + 1, y1 - y0 + 1), (8, 12))   # never scaled up
+            self.assertEqual(rows[y0][x0][:3], (20, 20, 20))
+            self.assertEqual(rows[y0][x1][:3], (200, 30, 30))
+            bx0, by0, bx1, by1 = rep["cells"][1]["box"]
+            self.assertEqual(rows[by1][bx0][:3], (255, 255, 255))      # transparent over --bg
+            self.assertIn((24, 24, 24), {p[:3] for r in rows for p in r})   # number bar
+            code, _ = run_rc(CONTACT_SHEET, out, root, "--cell", "60x60", "--no-pillow", "--strict")
+            self.assertEqual(code, 1)                        # notes fail under --strict
+
+    def test_mirror_grid_and_downscale(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.folder(d)
+            out = Path(d) / "sheet.png"
+            big = Path(d) / "big.png"                                  # 80x120: left half dark, right half red
+            write_png(big, [[(20, 20, 20, 255)] * 40 + [(200, 30, 30, 255)] * 40 for _ in range(120)])
+            rep = json.loads(run(CONTACT_SHEET, out, big, "--cell", "40x40", "--mirror", "1",
+                                 "--grid", "2", "--no-pillow", "--json"))
+            c = rep["cells"][0]
+            self.assertTrue(c["mirrored"])
+            self.assertEqual(c["size"], [80, 120])
+            x0, y0, x1, y1 = c["box"]
+            self.assertEqual((x1 - x0 + 1, y1 - y0 + 1), (27, 40))     # fitted into 40x40, proportions kept
+            _, _, rows = self.read(out)
+            self.assertEqual(rows[y0][x0][:3], (200, 30, 30))          # red now on the left
+            self.assertEqual(rows[y1][x1][:3], (20, 20, 20))
+            self.assertEqual(rows[y0 + 20][x0][:3], (255, 0, 200))    # dotted band line at half height
+            self.assertEqual(rows[y0 + 19][x0][:3], (200, 30, 30))
+            loose = Path(d) / "loose.png"                              # a folder without sources.json
+            write_png(loose, [[(1, 2, 3, 255)]])
+            rep = json.loads(run(CONTACT_SHEET, out, root / "a.png", loose, "--no-pillow", "--json"))
+            self.assertIn("no-sources-file", [n["kind"] for n in rep["notes"]])
+
+    def test_bad_inputs(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.folder(d)
+            out = Path(d) / "sheet.png"
+            (root / "c.jpg").write_bytes(b"not an image")
+            code, text = run_rc(CONTACT_SHEET, out, root, "--no-pillow", "--json")
+            self.assertEqual(code, 1, text)
+            self.assertIn("unreadable", [p["kind"] for p in json.loads(text)["problems"]])
+            (root / "sources.json").write_text("{broken", encoding="utf-8")
+            code, text = run_rc(CONTACT_SHEET, out, root / "a.png", "--no-pillow", "--json")
+            self.assertEqual(code, 1, text)
+            self.assertEqual([p["kind"] for p in json.loads(text)["problems"]], ["bad-sources"])
+            self.assertEqual(run_rc(CONTACT_SHEET, out, root / "c.jpg", "--no-pillow")[0], 2)
+            self.assertEqual(run_rc(CONTACT_SHEET, out, Path(d) / "missing")[0], 2)
+            self.assertEqual(run_rc(CONTACT_SHEET, Path(d) / "no" / "s.png", root / "a.png")[0], 2)
+            self.assertEqual(run_rc(CONTACT_SHEET, out, root / "a.png", "--mirror", "5")[0], 2)
+            self.assertEqual(run_rc(CONTACT_SHEET, out, root / "a.png", "--cell", "big")[0], 2)
+
+    @unittest.skipUnless(pillow_available(), "Pillow not installed")
+    def test_pillow_reads_jpeg(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            Image.new("RGB", (400, 600), (90, 120, 60)).save(root / "p.jpg", quality=95)
+            rep = json.loads(run(CONTACT_SHEET, root / "sheet.png", root / "p.jpg", "--json"))
+            self.assertEqual(rep["backend"], "pillow")
+            x0, y0, x1, y1 = rep["cells"][0]["box"]
+            self.assertEqual((x1 - x0 + 1, y1 - y0 + 1), (267, 400))
+            self.assertEqual([n["kind"] for n in rep["notes"]], ["no-sources-file"])
+
+
+class PoseRangesTest(unittest.TestCase):
+    def test_ranges_counts_and_skips(self):
+        rep = json.loads(run(POSE_RANGES, POSE_FIXTURE / "pose_notes.json", "--json"))
+        self.assertEqual(rep["tool"], "pose_ranges")
+        self.assertEqual((rep["used"], rep["skipped"]), (4, 1))
+        g = rep["measures"]["grip_gap_sw"]
+        self.assertEqual((g["n"], g["min"], g["median"], g["max"]), (4, 0.3, 1.1, 1.5))
+        self.assertEqual(g["images"], [1, 2, 3, 4])
+        self.assertEqual(rep["measures"]["torso_turn_deg"]["n"], 2)    # null is not read
+        self.assertEqual(rep["counts"]["rear_hand_at"], {"hip": 2, "waist": 1})
+        self.assertEqual(rep["problems"], [])
+        self.assertEqual([n["kind"] for n in rep["notes"]], ["few-samples"])
+
+    def test_view_filter_and_markdown(self):
+        rep = json.loads(run(POSE_RANGES, POSE_FIXTURE / "pose_notes.json", "--view", "side,three_quarter", "--json"))
+        self.assertEqual((rep["used"], rep["skipped"]), (3, 2))
+        self.assertEqual(rep["measures"]["grip_gap_sw"]["max"], 1.5)
+        self.assertEqual(rep["measures"]["shaft_deg"]["median"], 10)
+        md = run(POSE_RANGES, POSE_FIXTURE / "pose_notes.json", "--view", "side,three_quarter")
+        self.assertIn("| grip_gap_sw | shoulder widths | 3 | 1 | 1.2 | 1.5 | 1, 2, 3 |", md)
+        self.assertEqual(run_rc(POSE_RANGES, POSE_FIXTURE / "pose_notes.json", "--strict")[0], 1)
+
+    def test_planted_problems(self):
+        code, text = run_rc(POSE_RANGES, POSE_FIXTURE / "pose_notes_bad.json", "--json")
+        self.assertEqual(code, 1, text)
+        rep = json.loads(text)
+        self.assertEqual(sorted(p["kind"] for p in rep["problems"]),
+                         ["bad-value", "bad-value", "not-a-number", "out-of-range"])
+        self.assertIn("unknown-measure", [n["kind"] for n in rep["notes"]])
+
+    def test_bad_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "x.json"
+            bad.write_text('{"topic": "no poses"}', encoding="utf-8")
+            self.assertEqual(run_rc(POSE_RANGES, bad)[0], 2)
+            bad.write_text("{", encoding="utf-8")
+            self.assertEqual(run_rc(POSE_RANGES, bad)[0], 2)
+            self.assertEqual(run_rc(POSE_RANGES, Path(d) / "missing.json")[0], 2)
+            self.assertEqual(run_rc(POSE_RANGES, POSE_FIXTURE / "pose_notes.json", "--view", "sideways")[0], 2)
+
+    def test_template_is_clean(self):
+        tpl = REPO / "skills" / "gd-pose-ref" / "templates" / "pose_notes.json"
+        code, text = run_rc(POSE_RANGES, tpl, "--json")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(json.loads(text)["problems"], [])
 
 
 if __name__ == "__main__":
