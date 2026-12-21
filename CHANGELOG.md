@@ -2,6 +2,17 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.11.1] - 2026-12-21
+
+Repo hygiene: one written release process, and a version badge that can no longer drift.
+
+### Added
+- `CLAUDE.md` "Workflow and releases": one worktree per change from `origin/main`, checking other sessions before a release, version rules, fast-forward publish with a `vX.Y.Z` tag, branch and worktree clean-up, and how projects that copy skills keep and upstream their local patches.
+- Git tags `v0.1.0` … `v0.11.1` on every release commit.
+
+### Fixed
+- README version badge said 0.8.6; `tools/validate.py` now fails when the badge differs from `plugin.json` (with a regression test).
+
 ## [0.11.0] - 2026-12-21
 
 `gd-pose-ref` now gets the images onto disk first and looks last. Browsing Pinterest by screenshot and zooming into each pin put every image into the agent's context and forced repeated compaction; the skill is now three phases with an image-read budget.

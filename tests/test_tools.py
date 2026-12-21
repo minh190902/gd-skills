@@ -3,6 +3,7 @@
     python -m unittest discover -s tests -v
 """
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -2007,6 +2008,16 @@ class ValidateTest(unittest.TestCase):
     def test_catches_manual_skill_written_as_loadable_in_any_skill(self):
         self.assert_caught("skills/gd-pipeline/SKILL.md", "`/gd-go-to-market`", "`gd-go-to-market`",
                            "skills/gd-pipeline/SKILL.md: write the manual skill as `/gd-go-to-market`")
+
+    def test_catches_stale_readme_version_badge(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.broken_copy(d, "README.md", "A set of", "A set of")
+            readme = root / "README.md"
+            text = re.sub(r"badge/version-[0-9.]+-", "badge/version-0.0.1-", readme.read_text(encoding="utf-8"))
+            readme.write_bytes(text.encode("utf-8"))
+            code, out = run_rc(VALIDATE, "--root", root)
+            self.assertEqual(code, 1, out)
+            self.assertIn("README.md version badge says 0.0.1", out)
 
     def test_catches_yaml_breaking_description(self):
         self.assert_caught("skills/gd-status/SKILL.md", "description: ", "description: Status: ",

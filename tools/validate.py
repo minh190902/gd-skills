@@ -160,6 +160,10 @@ class Validator:
         changelog = self.repo / "CHANGELOG.md"
         if not changelog.exists() or f"## [{plugin['version']}]" not in changelog.read_text(encoding="utf-8"):
             self.err(f"CHANGELOG.md has no entry for {plugin['version']}")
+        readme = self.repo / "README.md"
+        badge = re.search(r"badge/version-([0-9][0-9.]*)-", readme.read_text(encoding="utf-8")) if readme.exists() else None
+        if badge and badge.group(1) != plugin["version"]:
+            self.err(f"README.md version badge says {badge.group(1)}, plugin.json says {plugin['version']}")
 
     def run(self):
         skills = sorted(p for p in (self.repo / "skills").iterdir() if p.is_dir())
