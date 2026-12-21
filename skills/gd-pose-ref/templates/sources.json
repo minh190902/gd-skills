@@ -1,13 +1,25 @@
 {
   "topic": "spear-two-hand-guard",
-  "searched": ["spear two hand grip side view", "polearm guard stance reference"],
+  "searched": [
+    "spear two hand grip side view",
+    "polearm guard stance reference"
+  ],
   "images": [
     {
-      "file": "spear_01.jpg",
+      "file": "spear-two-hand-guard_001.jpg",
       "url": "https://www.pinterest.com/pin/000000000000000000/",
+      "image_url": "https://i.pinimg.com/736x/00/00/00/000000000000000000000000000000.jpg",
+      "query": "spear two hand grip side view",
+      "alt": "alt text the page showed, if any",
       "by": "uploader name if shown, else empty",
-      "taken": "2026-01-31",
-      "note": "three-quarter view, both hands visible; study only, not for any model input"
+      "fetched": "2026-01-31",
+      "size": [
+        736,
+        1104
+      ],
+      "bytes": 98304,
+      "sha256": "written by fetch_refs.py; leave out when saving by hand",
+      "note": "study only, never an input to an image or video model"
     }
   ]
 }

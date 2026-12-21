@@ -2121,8 +2121,53 @@ class ContactSheetTest(unittest.TestCase):
             rep = json.loads(run(CONTACT_SHEET, root / "sheet.png", root / "p.jpg", "--json"))
             self.assertEqual(rep["backend"], "pillow")
             x0, y0, x1, y1 = rep["cells"][0]["box"]
-            self.assertEqual((x1 - x0 + 1, y1 - y0 + 1), (267, 400))
+            self.assertEqual((x1 - x0 + 1, y1 - y0 + 1), (213, 320))   # default cell 240x320
             self.assertEqual([n["kind"] for n in rep["notes"]], ["no-sources-file"])
+
+
+    def test_triage_pages_only_and_filters(self):
+        """Paging keeps numbers, --only keeps numbers, --drop-small and --near-dup leave images off."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "raw"
+            root.mkdir()
+            for k in range(1, 6):                                       # five distinct 40x40 images
+                write_png(root / f"r_{k}.png", [[(200, 30, 30, 255) if (x * k // 40 + y) % 2 else (20, 20, 20, 255)
+                                                 for x in range(40)] for y in range(40)])
+            write_png(root / "r_6.png", [[(200, 30, 30, 255) if (x * 1 // 40 + y) % 2 else (20, 20, 20, 255)
+                                          for x in range(40)] for y in range(40)])   # same picture as r_1
+            out = Path(d) / "sheet.png"
+            code, text = run_rc(CONTACT_SHEET, out, root, "--per-sheet", "2", "--cols", "2", "--cell", "60x60",
+                                "--no-pillow", "--json")
+            rep = json.loads(text)
+            self.assertEqual([sh["images"] for sh in rep["sheets"]], [[1, 2], [3, 4], [5, 6]])
+            self.assertEqual(Path(rep["sheets"][1]["out"]).name, "sheet_02.png")
+            self.assertTrue(all(Path(sh["out"]).exists() for sh in rep["sheets"]))
+            self.assertFalse(out.exists())
+            rep = json.loads(run_rc(CONTACT_SHEET, out, root, "--near-dup", "3", "--cell", "60x60",
+                                    "--per-sheet", "0", "--no-pillow", "--json")[1])
+            self.assertEqual([(x["n"], x["why"], x["like"]) for x in rep["dropped"]], [(6, "near-duplicate", 1)])
+            code, text = run_rc(CONTACT_SHEET, out, root, "--drop-small", "--only", "2,5", "--no-pillow", "--json")
+            self.assertEqual(code, 2)                                   # 40 px images: nothing left to place
+            self.assertIn("2 dropped (small); 5 dropped (small)", json.loads(text)["error"])
+            rep = json.loads(run(CONTACT_SHEET, out, root, "--only", "4,2", "--no-pillow", "--json"))
+            self.assertEqual([c["n"] for c in rep["cells"]], [2, 4])     # numbers stay those of the folder
+            text = run(CONTACT_SHEET, out, root, "--only", "1,2,3,5", "--no-pillow")
+            self.assertIn("sheet.png: images 1-3, 5, ", text.splitlines()[0])
+            self.assertEqual(run_rc(CONTACT_SHEET, out, root, "--only", "9")[0], 2)
+
+    def test_max_side_shrinks_cells(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "raw"
+            root.mkdir()
+            for k in range(20):
+                write_png(root / f"r_{k:02d}.png", [[(k * 10, 0, 0, 255)] * 4 for _ in range(4)])
+            out = Path(d) / "sheet.png"
+            rep = json.loads(run(CONTACT_SHEET, out, root, "--cell", "400x500", "--no-pillow", "--json"))
+            self.assertLessEqual(max(rep["size"]), 1600)                # 5 x 4 cells fitted into 1600
+            self.assertEqual(len(rep["sheets"]), 1)
+            rep = json.loads(run(CONTACT_SHEET, out, root, "--cell", "400x500", "--max-side", "0",
+                                 "--no-pillow", "--json"))
+            self.assertEqual(rep["cell"], [400, 500])
 
 
 class PoseRangesTest(unittest.TestCase):
@@ -2170,6 +2215,160 @@ class PoseRangesTest(unittest.TestCase):
         code, text = run_rc(POSE_RANGES, tpl, "--json")
         self.assertEqual(code, 0, text)
         self.assertEqual(json.loads(text)["problems"], [])
+
+
+FETCH_REFS = REPO / "skills" / "gd-pose-ref" / "scripts" / "fetch_refs.py"
+COLLECT_JS = REPO / "skills" / "gd-pose-ref" / "scripts" / "collect_pins.js"
+
+
+def run_stdin(stdin, *args):
+    out = subprocess.run([sys.executable, "-I", *map(str, args)], capture_output=True, text=True,
+                         encoding="utf-8", input=stdin)
+    return out.returncode, out.stdout
+
+
+class FetchRefsTest(unittest.TestCase):
+    """No real network: file:// URLs and a local HTTP server stand in for the image host."""
+
+    def site(self, d):
+        site = Path(d) / "site" / "736x"
+        site.mkdir(parents=True)
+        write_png(site / "a.png", [[(200, 30, 30, 255)] * 320 for _ in range(400)])
+        write_png(site / "b.png", [[(30, 30, 200, 255)] * 20 for _ in range(30)])         # small
+        shutil.copy(site / "a.png", site / "a_copy.png")                                   # same bytes
+        (site / "fake.png").write_bytes(b"<html>login</html>")
+        return site
+
+    def batch(self, site, names, query="spear guard side view"):
+        return {"query": query, "page": "https://www.pinterest.com/search/pins/?q=x", "collected": "2026-12-21",
+                "pins": [{"pin": f"https://www.pinterest.com/pin/{n}/", "img": (site / n).as_uri(), "alt": n}
+                         for n in names], "wall": False}
+
+    def test_add_dry_run_fetch_and_rerun(self):
+        with tempfile.TemporaryDirectory() as d:
+            site = self.site(d)
+            topic = Path(d) / "refs" / "spear-guard"
+            topic.mkdir(parents=True)
+            queue = topic / "queue.json"
+            code, text = run_stdin(json.dumps(self.batch(site, ["a.png", "b.png"])), FETCH_REFS, queue, "--add", "-")
+            self.assertEqual(code, 0, text)
+            self.assertEqual(text.count("\n"), 1)                                   # one summary line
+            self.assertIn("+2 pins (0 already queued), 2 queued over 1 queries", text)
+            batch2 = Path(d) / "b2.json"                                            # a quoted JSON string works too
+            batch2.write_text(json.dumps(json.dumps(self.batch(site, ["b.png", "a_copy.png", "fake.png",
+                                                                  "missing.png"], "q2"))), encoding="utf-8")
+            rep = json.loads(run(FETCH_REFS, queue, "--add", batch2, "--json"))
+            self.assertEqual((rep["added"], rep["already"], rep["queued"]), (3, 1, 5))
+            text = run(FETCH_REFS, queue, "--dry-run")
+            self.assertIn("would fetch 5 of 5 new pins (0 left for a later run", text)
+            self.assertFalse((topic / "raw").exists())                              # dry run writes nothing
+            code, text = run_rc(FETCH_REFS, queue, "--max", "3", "--delay", "0", "--json")
+            rep = json.loads(text)
+            self.assertEqual(code, 0, text)
+            self.assertEqual([f["file"] for f in rep["fetched"]], ["spear-guard_001.png", "spear-guard_002.png"])
+            self.assertEqual(rep["skipped"], {"known": 0, "duplicate": 1})          # a_copy: same bytes as a
+            self.assertEqual(rep["left"], 2)
+            self.assertEqual([n["kind"] for n in rep["notes"]], ["small"])
+            src = json.loads((topic / "raw" / "sources.json").read_text(encoding="utf-8"))
+            e = src["images"][0]
+            self.assertEqual((e["url"], e["size"], e["query"]), ("https://www.pinterest.com/pin/a.png/", [320, 400],
+                                                                  "spear guard side view"))
+            self.assertEqual(src["searched"], ["q2", "spear guard side view"])
+            code, text = run_rc(FETCH_REFS, queue, "--delay", "0")                  # the rest: two failures
+            self.assertEqual(code, 1, text)
+            self.assertEqual(text.count("\n"), 1)
+            self.assertIn("fetched 0", text)
+            self.assertIn("failed 2", text)
+            rep = json.loads(run_rc(FETCH_REFS, queue, "--delay", "0", "--json")[1])
+            self.assertEqual(sorted(p["kind"] for p in rep["problems"]), ["failed", "failed"])
+            self.assertEqual(rep["skipped"]["known"], 3)              # a, b and the duplicate need no request
+            self.assertEqual(run_rc(FETCH_REFS, queue, "--strict", "--max", "1", "--delay", "0")[0], 1)
+            # the contact sheet reads the sources fetch_refs wrote
+            sheet = json.loads(run_rc(CONTACT_SHEET, topic / "sheet.png", topic / "raw", "--no-pillow", "--json")[1])
+            self.assertEqual(sheet["cells"][0]["source"], "https://www.pinterest.com/pin/a.png/")
+
+    def test_guards(self):
+        with tempfile.TemporaryDirectory() as d:
+            site = self.site(d)
+            repo = Path(d) / "game"
+            (repo / ".git").mkdir(parents=True)
+            queue = repo / "queue.json"
+            queue.write_text(json.dumps(self.batch(site, ["a.png"])), encoding="utf-8")   # a bare batch is a queue
+            code, text = run_rc(FETCH_REFS, queue, "--delay", "0")
+            self.assertEqual(code, 2)
+            self.assertIn("inside the git repo", text)
+            self.assertEqual(run_rc(FETCH_REFS, queue, "--delay", "0", "--allow-git")[0], 0)
+            self.assertEqual(run_rc(FETCH_REFS, queue, "--max", "101")[0], 2)
+            self.assertEqual(run_rc(FETCH_REFS, Path(d) / "none.json")[0], 2)
+            bad = Path(d) / "bad.json"
+            bad.write_text('{"pins": [{"img": "no-url"}]}', encoding="utf-8")
+            self.assertEqual(run_rc(FETCH_REFS, bad)[0], 2)
+            wall = json.dumps({"query": "x", "pins": [], "wall": True})
+            code, text = run_stdin(wall, FETCH_REFS, Path(d) / "q.json", "--add", "-")
+            self.assertEqual(code, 1, text)
+            self.assertIn("details: --json", text)
+
+    def test_http_size_fallback_and_rate_limit(self):
+        import http.server
+        import threading
+        site_root = None
+        hits = []
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a, **kw):
+                super().__init__(*a, directory=str(site_root), **kw)
+
+            def do_GET(self):
+                hits.append(self.path)
+                if self.path.startswith("/limit/"):
+                    self.send_response(429)
+                    self.end_headers()
+                    return
+                super().do_GET()
+
+            def log_message(self, *a):
+                pass
+
+        with tempfile.TemporaryDirectory() as d:
+            site_root = Path(d) / "site"
+            (site_root / "originals").mkdir(parents=True)
+            write_png(site_root / "originals" / "p.png", [[(90, 120, 60, 255)] * 300 for _ in range(300)])
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+                topic = Path(d) / "refs" / "t"
+                topic.mkdir(parents=True)
+                queue = topic / "queue.json"
+                queue.write_text(json.dumps({"topic": "t", "batches": [{"query": "q", "pins": [
+                    {"pin": "https://www.pinterest.com/pin/1/", "img": f"{base}/736x/p.png"},
+                    {"pin": "https://www.pinterest.com/pin/2/", "img": f"{base}/limit/x.png"},
+                    {"pin": "https://www.pinterest.com/pin/3/", "img": f"{base}/736x/never.png"}]}]}),
+                    encoding="utf-8")
+                code, text = run_rc(FETCH_REFS, queue, "--delay", "0", "--json")
+                rep = json.loads(text)
+                self.assertEqual(code, 1, text)
+                self.assertEqual([f["file"] for f in rep["fetched"]], ["t_001.png"])   # 736x missing, originals used
+                self.assertEqual([p["kind"] for p in rep["problems"]], ["rate-limited"])
+                self.assertEqual(rep["left"], 2)                                      # stopped: pin 3 never asked
+                self.assertEqual(hits, ["/736x/p.png", "/originals/p.png", "/limit/x.png"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+class CollectPinsTest(unittest.TestCase):
+    def test_snippet_is_shipped(self):
+        js = COLLECT_JS.read_text(encoding="utf-8")
+        for needle in ("pinimg.com", "/736x/", "scrollBy", "MAX_PINS", "wall", "__gdPoseRefBatch", "fetch_refs.py"):
+            self.assertIn(needle, js)
+        for banned in (".click(", "fetch(", "XMLHttpRequest", "password\")"):
+            self.assertNotIn(banned, js)                                           # reads the page, acts on nothing
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_snippet_parses(self):
+        out = subprocess.run(["node", "--check", str(COLLECT_JS)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
 
 
 if __name__ == "__main__":

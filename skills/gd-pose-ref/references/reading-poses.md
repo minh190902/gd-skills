@@ -1,15 +1,33 @@
 # Reading poses into numbers
 
-How to turn a numbered contact sheet into `pose_notes.json`, then into ranges a pose config and a
-checker can use. Reading is by eye on the sheet; the scripts number, collect and summarise.
+How to turn numbered contact sheets into `pose_notes.json`, then into ranges a pose config and a
+checker can use. Reading is by eye on the sheets; the scripts fetch, number, filter and summarise.
 
 ## Contents
+- [Triage, then detail: the look budget](#triage-then-detail-the-look-budget)
 - [Rulers: measure in body units](#rulers-measure-in-body-units)
 - [The measures](#the-measures)
 - [Reading one image](#reading-one-image)
 - [From ranges to config and checker](#from-ranges-to-config-and-checker)
 - [Worked example: two-hand spear grip](#worked-example-two-hand-spear-grip)
 - [Common misreadings](#common-misreadings)
+
+## Triage, then detail: the look budget
+Each look at an image costs context, so the reading is planned as a few looks at sheets, about six a
+session:
+
+| Look | Sheet | What is decided | Written to |
+|---|---|---|---|
+| 1-2 | triage, 20 cells of about 240x320 (`contact_sheet.py ... --drop-small --near-dup 5`) | keep or drop each number: view, whole figure and weapon, real body, one phase, facing (for `--mirror`) | `pose_notes.json` → `triage.keep`, `triage.drop` (number: reason), `triage.mirror` |
+| 3-6 | detail, the kept numbers six at a time (`--only ... --cols 3 --cell 500x700 --grid 8 --mirror ...`) | the measures of each image | `pose_notes.json` → `poses` |
+
+- Numbers are fixed by the file's place in `raw/` (sorted by name), on every sheet: image 7 on the
+  triage sheet is image 7 on the detail sheet and in the notes. Do not delete or rename files in
+  `raw/` between sheets; drop them in `triage` instead.
+- Do not read measures off a triage cell; it is for choosing. Do not open a raw image alone unless a
+  detail cell is unreadable (it counts toward the budget).
+- More than about 24 kept images, or a second phase of the motion: give the sheets to a subagent with
+  this file and the list of measures; it fills `poses` and returns only the `pose_ranges.py` table.
 
 ## Rulers: measure in body units
 Pixels mean nothing across photos of different sizes and distances. Measure against the figure itself:
@@ -58,8 +76,8 @@ read on an image is left out or set to null; never guess it to fill the table. A
 (`pose_ranges.py` summarises it with a note); define it in the pose card.
 
 ## Reading one image
-1. Mirror first: build the sheet with `--mirror` for figures facing away from the game's facing, so
-   "front" and "rear" mean the same thing on every image.
+1. Mirror first: build the detail sheet with `--mirror` for the figures the triage marked as facing
+   away from the game's facing, so "front" and "rear" mean the same thing on every image.
 2. Name the view, and set `use: false` for views that hide the measure you need (a front view hides grip
    spacing; a back view hides the front hand).
 3. Find the rulers (head height, shoulder width) before anything else.

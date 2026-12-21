@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
-"""Put pose reference images on one numbered sheet, so poses can be read and measured by eye.
+"""Put pose reference images on numbered sheets, so poses can be triaged and read by eye in a few looks.
 
-  python -I contact_sheet.py OUT.png INPUT [INPUT ...] [--cols N] [--cell WxH] [--grid N]
-                             [--mirror 2,5] [--bg HEX] [--no-pillow] [--json] [--strict]
+  python -I contact_sheet.py OUT.png INPUT [INPUT ...] [--cols N] [--cell WxH] [--per-sheet N]
+                             [--max-side PX] [--only 3,7,12] [--drop-small] [--near-dup BITS] [--grid N]
+                             [--mirror 2,5] [--bg HEX] [--no-pillow] [--list] [--json] [--strict]
 
 INPUT is an image file or a folder (its images, not recursive, sorted by file name). Images are
-numbered 1, 2, 3 ... in that order; the number is drawn in a dark bar above each cell and printed with
-the file name, so a pose note can say "image 7" and mean one file. OUT.png is the sheet to write (its
-folder must exist). Keep both the images and the sheet outside the game repo: they are study material,
-not assets.
+numbered 1, 2, 3 ... in that order, and an image keeps its number whatever is left off a sheet, so a
+pose note can say "image 7" and mean one file. The number is drawn in a dark bar above each cell.
+OUT.png is the sheet to write (its folder must exist); when the images need more than one sheet, the
+sheets are OUT_01.png, OUT_02.png ... Keep the images and the sheets outside the game repo: they are
+study material, not assets.
+
+Two uses, one budget (each sheet is one image read by the agent):
+- triage: every image small, 20 to a sheet (the defaults), to keep or drop by number;
+- detail: only the kept ones, bigger, for example --only 3,7,12,18 --cols 2 --cell 600x700 --grid 8.
 
 --cols N         cells per row (default 5).
---cell WxH       cell size in sheet pixels (default 300x400: most pose photos are portrait). Each image
+--cell WxH       cell size in sheet pixels (default 240x320: most pose photos are portrait). Each image
                  is scaled down to fit its cell, never up, keeping its proportions.
+--per-sheet N    images per sheet (default 20); 0 puts every image on one sheet.
+--max-side PX    shrink the cells so no sheet is longer than PX on either side (default 1600, about what
+                 an image model sees without downscaling; 0 = off).
+--only LIST      place only these image numbers (the kept ones), numbering unchanged.
+--drop-small     leave off images whose shorter side is under 300 px (listed as dropped).
+--near-dup BITS  leave off an image whose 8x8 average hash is within BITS bits of an earlier one (same
+                 photo resized or re-pinned; 5 is a good start; 0 = off, the default).
 --grid N         dotted horizontal lines splitting each image into N equal bands (for example 8, about
                  one head height each for a standing adult filling the frame), to read heights as
                  fractions. Off by default.
@@ -20,6 +33,8 @@ not assets.
                  facing before reading angles.
 --bg HEX         background and the colour transparent pixels are blended over (default 808080).
 --no-pillow      use only the standard library decoder (PNG only) even when Pillow is installed.
+--list           also print one line per placed image (number, file, source); by default the text
+                 output is one line per sheet plus the dropped numbers.
 
 Decoding: with Pillow importable (it is not required), PNG, JPEG, WebP, GIF (first frame) and BMP are
 read and EXIF rotation is applied. Without it, only non-interlaced PNG is read (stdlib zlib decoder):
@@ -36,12 +51,13 @@ Checks (problem = exit 1; note = exit 1 only with --strict):
 - no-sources-file (note): a folder of images has no sources.json; record where each image came from.
 - no-source (note): an image has no entry, or an entry without "url", in sources.json.
 - small (note): the image's shorter side is under 300 px; hands and grips will not read.
-- too-many (note): more than 30 images; pick the 10-30 most useful, a bigger sheet is not read.
+- too-many (note): more than 40 images placed (two triage sheets); narrow the topic or read in a subagent.
 Exit 2: an input is missing, the output folder is missing, a bad option, or no image could be read.
 
---json prints one object: {"tool": "contact_sheet", "out", "size", "backend", "cells": [{"n", "file",
-"source", "size", "box", "mirrored"}], "problems", "notes"}. "box" is the image's place on the sheet
-(x0, y0, x1, y1 inclusive), to crop one cell.
+--json prints one object: {"tool": "contact_sheet", "out", "size", "backend", "cell", "sheets": [{"out", "size",
+"images"}], "cells": [{"n", "sheet", "file", "source", "size", "box", "mirrored"}], "dropped": [{"n", "file",
+"why", "like"}], "problems", "notes"}. "out" and "size" are the first sheet's; "box" is the image's place
+on its sheet (x0, y0, x1, y1 inclusive), to crop one cell; "like" is the number a near-duplicate matches.
 """
 import argparse
 import json
@@ -54,7 +70,7 @@ IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 BAR = 30          # height of the number bar above each cell
 GAP = 8           # space between cells and around the sheet
 SMALL = 300       # shorter side below this is a "small" note
-TOO_MANY = 30
+TOO_MANY = 40
 DIGITS = {         # 3x5 bitmap digits, drawn at 4x
     "0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111",
     "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001",
@@ -312,13 +328,45 @@ def parse_hex(s):
         raise BadInput(f"--bg must be a 6-digit hex colour (got '{s}')")
 
 
-def parse_mirror(s):
+def parse_numbers(s, opt):
     if not s:
         return set()
     try:
         return {int(v) for v in s.split(",") if v.strip()}
     except ValueError:
-        raise BadInput(f"--mirror takes image numbers like 2,5 (got '{s}')")
+        raise BadInput(f"{opt} takes image numbers like 2,5 (got '{s}')")
+
+
+def parse_mirror(s):
+    return parse_numbers(s, "--mirror")
+
+
+def ahash(w, h, rgb):
+    """64-bit average hash of a fitted RGB image (8x8 grey cells against their mean)."""
+    cells = []
+    for j in range(8):
+        y0, y1 = j * h // 8, max(j * h // 8 + 1, (j + 1) * h // 8)
+        for i in range(8):
+            x0, x1 = i * w // 8, max(i * w // 8 + 1, (i + 1) * w // 8)
+            acc = n = 0
+            for y in range(y0, min(y1, h)):
+                row = rgb[(y * w + x0) * 3:(y * w + min(x1, w)) * 3]
+                acc += sum(row)
+                n += len(row)
+            cells.append(acc / max(1, n))
+    mean = sum(cells) / 64
+    return sum(1 << k for k, v in enumerate(cells) if v > mean)
+
+
+def layout(cw, ch, cols, rows, max_side):
+    """Shrink the cell so a sheet of cols x rows fits in max_side (0 = no limit)."""
+    def size(w, h):
+        return GAP + cols * (w + GAP), GAP + rows * (BAR + h + GAP)
+    sw, sh = size(cw, ch)
+    if max_side and max(sw, sh) > max_side:
+        f = min((max_side - GAP - cols * GAP) / (cols * cw), (max_side - GAP - rows * (BAR + GAP)) / (rows * ch))
+        cw, ch = max(40, int(cw * f)), max(40, int(ch * f))
+    return cw, ch
 
 
 def collect(inputs):
@@ -339,20 +387,31 @@ def build(args):
     cw, ch = parse_cell(args.cell)
     bg = parse_hex(args.bg)
     mirror = parse_mirror(args.mirror)
+    only = parse_numbers(args.only, "--only")
     if args.cols < 1:
         raise BadInput("--cols must be at least 1")
-    if args.grid < 0:
-        raise BadInput("--grid must be 0 or more")
+    if args.grid < 0 or args.per_sheet < 0 or args.max_side < 0 or args.near_dup < 0:
+        raise BadInput("--grid, --per-sheet, --max-side and --near-dup must be 0 or more")
     out = Path(args.out)
     if not out.parent.exists():
         raise BadInput(f"{out.parent}: output folder does not exist")
     files = collect(args.inputs)
     if not files:
         raise BadInput("no images found in the inputs")
+    for opt, nums in (("--mirror", mirror), ("--only", only)):
+        unknown = sorted(n for n in nums if not 1 <= n <= len(files))
+        if unknown:
+            raise BadInput(f"{opt}: no image numbered {', '.join(map(str, unknown))} (1-{len(files)})")
+    wanted = [(n, f) for n, f in enumerate(files, 1) if not only or n in only]
+    count = len(wanted)
+    per = args.per_sheet or count
+    cols = min(args.cols, per, count)
+    cw, ch = layout(cw, ch, cols, (min(per, count) + cols - 1) // cols, args.max_side)
+
     use_pillow = not args.no_pillow and pillow_available()
     loader = load_pillow if use_pillow else load_stdlib
-    problems, notes, seen, loaded = [], [], {}, []
-    for f in files:
+    problems, notes, seen, loaded, dropped, hashes = [], [], {}, [], [], []
+    for n, f in wanted:
         sources = read_sources(f.parent.resolve(), problems, notes, seen)
         try:
             src, size, rgb = loader(f, cw, ch, bg)
@@ -365,40 +424,64 @@ def build(args):
             notes.append({"kind": "no-source", "path": str(f),
                           "msg": f"{f}: no url for '{f.name}' in sources.json; add the page it came from"})
         if min(src) < SMALL:
+            if args.drop_small:
+                dropped.append({"n": n, "file": str(f), "why": "small", "like": None})
+                continue
             notes.append({"kind": "small", "path": str(f),
                           "msg": f"{f}: {src[0]}x{src[1]} px, shorter side under {SMALL}; open the pin for the large image"})
-        loaded.append((f, src, size, rgb, url))
+        if args.near_dup:
+            h = ahash(size[0], size[1], rgb)
+            like = next((m for m, g in hashes if bin(h ^ g).count("1") <= args.near_dup), None)
+            if like is not None:
+                dropped.append({"n": n, "file": str(f), "why": "near-duplicate", "like": like})
+                continue
+            hashes.append((n, h))
+        loaded.append((n, f, src, size, rgb, url))
     if not loaded:
-        raise BadInput("no image could be read: " + "; ".join(p["msg"] for p in problems))
+        raise BadInput("no image could be placed: " + "; ".join(
+            [p["msg"] for p in problems] + [f"{d['n']} dropped ({d['why']})" for d in dropped]))
     if len(loaded) > TOO_MANY:
         notes.append({"kind": "too-many", "path": str(out),
-                      "msg": f"{len(loaded)} images; pick the {TOO_MANY} most useful or split the topic"})
-    unknown = sorted(n for n in mirror if not 1 <= n <= len(loaded))
-    if unknown:
-        raise BadInput(f"--mirror: no image numbered {', '.join(map(str, unknown))} (1-{len(loaded)})")
+                      "msg": f"{len(loaded)} images placed; narrow the topic, or read the sheets in a subagent"})
 
-    cols = min(args.cols, len(loaded))
-    rows_n = (len(loaded) + cols - 1) // cols
-    sw = GAP + cols * (cw + GAP)
-    sh = GAP + rows_n * (BAR + ch + GAP)
-    canvas = Canvas(sw, sh, bg)
-    cells = []
-    for k, (f, src, (w, h), rgb, url) in enumerate(loaded):
-        n = k + 1
-        cx = GAP + (k % cols) * (cw + GAP)
-        cy = GAP + (k // cols) * (BAR + ch + GAP)
-        canvas.fill(cx, cy, cx + cw, cy + BAR, (24, 24, 24))
-        canvas.number(cx + 6, cy + 5, str(n))
-        x0, y0 = cx + (cw - w) // 2, cy + BAR + (ch - h) // 2
-        canvas.blit(x0, y0, w, h, rgb, n in mirror)
-        for g in range(1, args.grid):
-            canvas.dotted(x0, x0 + w, y0 + g * h // args.grid, GRID_RGB)
-        cells.append({"n": n, "file": str(f), "source": url, "size": list(src),
-                      "box": [x0, y0, x0 + w - 1, y0 + h - 1], "mirrored": n in mirror})
-    write_png(out, sw, sh, canvas.px)
-    return {"tool": "contact_sheet", "out": str(out), "size": [sw, sh],
-            "backend": "pillow" if use_pillow else "stdlib", "cells": cells,
-            "problems": problems, "notes": notes}
+    pages = [loaded[i:i + per] for i in range(0, len(loaded), per)]
+    cols = min(cols, max(len(pg) for pg in pages))
+    sheets, cells = [], []
+    for k_page, page in enumerate(pages):
+        path = out if len(pages) == 1 else out.with_name(f"{out.stem}_{k_page + 1:02d}{out.suffix}")
+        rows_n = (len(page) + cols - 1) // cols
+        sw = GAP + cols * (cw + GAP)
+        sh = GAP + rows_n * (BAR + ch + GAP)
+        canvas = Canvas(sw, sh, bg)
+        for k, (n, f, src, (w, h), rgb, url) in enumerate(page):
+            cx = GAP + (k % cols) * (cw + GAP)
+            cy = GAP + (k // cols) * (BAR + ch + GAP)
+            canvas.fill(cx, cy, cx + cw, cy + BAR, (24, 24, 24))
+            canvas.number(cx + 6, cy + 5, str(n))
+            x0, y0 = cx + (cw - w) // 2, cy + BAR + (ch - h) // 2
+            canvas.blit(x0, y0, w, h, rgb, n in mirror)
+            for g in range(1, args.grid):
+                canvas.dotted(x0, x0 + w, y0 + g * h // args.grid, GRID_RGB)
+            cells.append({"n": n, "sheet": k_page + 1, "file": str(f), "source": url, "size": list(src),
+                          "box": [x0, y0, x0 + w - 1, y0 + h - 1], "mirrored": n in mirror})
+        write_png(path, sw, sh, canvas.px)
+        sheets.append({"out": str(path), "size": [sw, sh], "images": [c[0] for c in page]})
+    return {"tool": "contact_sheet", "out": sheets[0]["out"], "size": sheets[0]["size"],
+            "backend": "pillow" if use_pillow else "stdlib", "cell": [cw, ch], "sheets": sheets,
+            "cells": cells, "dropped": dropped, "problems": problems, "notes": notes}
+
+
+def spans(nums):
+    """[1, 2, 3, 7] -> '1-3, 7'"""
+    out, start, prev = [], None, None
+    for n in nums + [None]:
+        if start is not None and (n is None or n != prev + 1):
+            out.append(f"{start}" if start == prev else f"{start}-{prev}")
+            start = None
+        if n is not None and start is None:
+            start = n
+        prev = n
+    return ", ".join(out)
 
 
 def main():
@@ -407,7 +490,13 @@ def main():
     ap.add_argument("out")
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--cols", type=int, default=5)
-    ap.add_argument("--cell", default="300x400")
+    ap.add_argument("--cell", default="240x320")
+    ap.add_argument("--per-sheet", type=int, default=20)
+    ap.add_argument("--max-side", type=int, default=1600)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--drop-small", action="store_true")
+    ap.add_argument("--near-dup", type=int, default=0)
+    ap.add_argument("--list", action="store_true")
     ap.add_argument("--grid", type=int, default=0)
     ap.add_argument("--mirror", default="")
     ap.add_argument("--bg", default="808080")
@@ -426,11 +515,16 @@ def main():
     if args.json:
         print(json.dumps(rep, ensure_ascii=False, indent=1))
     else:
-        print(f"{rep['out']}: {len(rep['cells'])} images, {rep['size'][0]}x{rep['size'][1]} px "
-              f"(decoder: {rep['backend']})")
-        for c in rep["cells"]:
-            flip = " (mirrored)" if c["mirrored"] else ""
-            print(f"  {c['n']:>2}  {Path(c['file']).name}{flip}  {c['source'] or '-'}")
+        for sh in rep["sheets"]:
+            print(f"{sh['out']}: images {spans(sh['images'])}, {sh['size'][0]}x{sh['size'][1]} px, "
+                  f"cell {rep['cell'][0]}x{rep['cell'][1]} (decoder: {rep['backend']})")
+        if rep["dropped"]:
+            print("dropped: " + ", ".join(f"{d['n']} {d['why']}" + (f" of {d['like']}" if d["like"] else "")
+                                          for d in rep["dropped"]))
+        if args.list:
+            for c in rep["cells"]:
+                flip = " (mirrored)" if c["mirrored"] else ""
+                print(f"  {c['n']:>2}  {Path(c['file']).name}{flip}  {c['source'] or '-'}")
         for p in rep["problems"]:
             print(f"PROBLEM {p['kind']}: {p['msg']}")
         for n in rep["notes"]:

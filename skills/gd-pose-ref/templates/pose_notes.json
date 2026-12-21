@@ -1,11 +1,17 @@
 {
   "topic": "spear-two-hand-guard",
   "facing": "right",
-  "read_by": "agent, from sheet.png at 300x400 cells, --grid 8",
+  "read_by": "agent, triage_01.png (240x320 cells), detail.png (500x700 cells, --grid 8)",
+  "triage": {
+    "sheets": ["triage_01.png"],
+    "keep": [1, 4, 7],
+    "mirror": [7],
+    "drop": {"2": "front view, grip spacing hidden", "3": "stylised, impossible grip", "5": "feet cropped"}
+  },
   "poses": [
     {
       "image": 1,
-      "file": "spear_01.jpg",
+      "file": "raw/spear-two-hand-guard_001.jpg",
       "view": "three_quarter",
       "use": true,
       "measures": {
@@ -28,7 +34,7 @@
     },
     {
       "image": 2,
-      "file": "spear_02.jpg",
+      "file": "raw/spear-two-hand-guard_002.jpg",
       "view": "front",
       "use": false,
       "measures": {},

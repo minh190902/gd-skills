@@ -2,6 +2,24 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.11.0] - 2026-12-21
+
+`gd-pose-ref` now gets the images onto disk first and looks last. Browsing Pinterest by screenshot and zooming into each pin put every image into the agent's context and forced repeated compaction; the skill is now three phases with an image-read budget.
+
+### Added
+- `scripts/collect_pins.js`: browser-side snippet for the COLLECT phase, run through the browser tool's JavaScript call on a Pinterest search page. Scrolls four times, collects after every scroll (the grid drops off-screen pins), returns one compact JSON batch (pin URL, 736x image URL, alt text, query, date) and `"wall": true` on a sign-in wall or captcha. Reads and scrolls only: no clicks, no requests.
+- `scripts/fetch_refs.py`: FETCH phase. `--add FILE|-` merges batches into `queue.json` (dedupes pins, a quoted JSON string from the JS tool is accepted); fetch mode downloads at most `--max` (default 30, cap 100) new images a run with urllib, at least 1 s apart (`--delay`, default 2), skips pins and identical bytes already fetched (sha256; duplicates remembered), tries `/originals/` then `/474x/` when a size segment fails, writes `raw/sources.json` (pin page, image URL, query, alt, date, size, bytes, hash) after every file, and prints one summary line. `--dry-run` prints the count, hosts and estimated MB to ask the user. Problems `failed`, `rate-limited` (HTTP 429 or three failures in a row stop the run); note `small`; a folder inside a git work tree exits 2 unless `--allow-git`.
+- `contact_sheet.py`: `--per-sheet N` (default 20, sheets `OUT_01.png`...), `--max-side PX` (default 1600, shrinks the cells), `--only LIST` (detail sheets of kept numbers), `--drop-small`, `--near-dup BITS` (8x8 average hash on the fitted image), `--list`. Numbers now follow the file's place in the inputs and never shift when images are left off. JSON gains `cell`, `sheets`, `dropped` and a `sheet` per cell.
+- SKILL.md: a third rule on top (get images onto disk first, look last), the workflow rewritten as COLLECT, FETCH, READ with an image budget of about six reads a session (1-2 triage sheets, up to 4 detail sheets), a subagent hand-off for bigger topics, the user's go-ahead per download run, and a fair-use paragraph; new anti-patterns (screenshot browsing, opening raw images one by one, reading 40 images in the main session, one big download).
+- Tests: `FetchRefsTest` (file:// and a local HTTP server, no real network: add, dry run, fetch, rerun, duplicates, failures, size fallback, 429 stop, git guard), `CollectPinsTest` (snippet present and read-only; `node --check` when node is installed), two new `ContactSheetTest` cases (paging, `--only`, filters, `--max-side`).
+
+### Changed
+- `contact_sheet.py` defaults: cell 240x320 (was 300x400), 20 images a sheet, text output one line per sheet plus the dropped numbers (the per-image list moved behind `--list`); the `too-many` note now starts above 40 placed images.
+- `references/finding-references.md`: route 1 collects links with the snippet (at most one screenshot, no opening pins one by one), a new "queue and fetch" section (dry run, user's yes per run, rate limits, outside git), route 2 can feed pasted URLs into the same queue, the folder layout with `queue.json` and `raw/`.
+- `references/reading-poses.md`: a "Triage, then detail" section (what each look decides and where it is written, fixed numbers, subagent above about 24 kept images).
+- Templates: `pose_notes.json` gains a `triage` block (sheets, keep, mirror, drop with reasons); `sources.json` shows the fields `fetch_refs.py` writes; `pose-card.md` records queries, fetch runs and image reads used.
+- README and plugin descriptions describe the three phases.
+
 ## [0.10.0] - 2026-12-21
 
 New skill `gd-pose-ref`: find pose references and read them into numbers for a 3D pose or animation config and a checker, before any art is made. Born from a two-hand spear pose that read as "three arms" at game size until real grips were measured.

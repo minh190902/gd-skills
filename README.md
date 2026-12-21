@@ -46,7 +46,7 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 |---|---|---|
 | `gd-shaders` | auto | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
 | `gd-pixel-art` | auto | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, AI licence and disclosure records |
-| `gd-pose-ref` | auto | A pose for a new motion or weapon, or a 3D pose that looks wrong: find references (Pinterest via a signed-in browser, or saved by the user), read them into numbers on a contact sheet, min/median/max ranges for the pose config and checker; references stay eye-only |
+| `gd-pose-ref` | auto | A pose for a new motion or weapon, or a 3D pose that looks wrong: collect references as links (Pinterest via a signed-in browser, no screenshots), fetch them to a folder after the user agrees, triage and read them on numbered contact sheets within a budget of about six image reads, min/median/max ranges for the pose config and checker; references stay eye-only |
 | `gd-ux-audit` | auto | Screen audits, S1–S4 severity |
 | `/gd-feature-audit` | manual | Keep, merge or cut features; overlap matrix |
 | `/gd-playtest` | manual | Test plans, result triage, decision log |
@@ -138,8 +138,11 @@ python -I skills/gd-shaders/scripts/shader_audit.py <game_root> [--images shots/
 python -I skills/gd-pixel-art/scripts/pixel_check.py <art_or_captures>... [--scale 3] [--max-colors 26] [--frame-width N] [--ignore-box X0,Y0,X1,Y1] [--match-as art/units/] [--strict]
 # Lettered comparison sheet of art options at whole-number zooms (writes a PNG); assets x states grid, frame strips
 python -I skills/gd-pixel-art/scripts/compare_sheet.py sheet.png now.png a.png b.png [--zoom 1,2,3] [--diff] [--keep-rows N] [--cols N | --strip W] [--ref IMG] [--append IMG] [--caption A=TEXT --font F.ttf] [--row-caption R=TEXT] [--crop X0,Y0,X1,Y1]
-# Pose references: numbered contact sheet (sources printed per number); pose notes to min/median/max ranges
-python -I skills/gd-pose-ref/scripts/contact_sheet.py sheet.png <refs>/pose/spear-guard/ [--grid 8] [--mirror 3,7] [--cols 5] [--cell 300x400]
+# Pose references: queue pins from collect_pins.js (browser), fetch a capped, paced batch (one summary line),
+# numbered triage/detail contact sheets (20 per sheet, max side 1600), pose notes to min/median/max ranges
+python -I skills/gd-pose-ref/scripts/fetch_refs.py <refs>/pose/spear-guard/queue.json --add batch.json   # or --add - (stdin)
+python -I skills/gd-pose-ref/scripts/fetch_refs.py <refs>/pose/spear-guard/queue.json [--dry-run] [--max 30] [--delay 2]
+python -I skills/gd-pose-ref/scripts/contact_sheet.py triage.png <refs>/pose/spear-guard/raw/ [--drop-small] [--near-dup 5] [--only 3,7] [--grid 8] [--mirror 3,7] [--cols 5] [--cell 240x320] [--per-sheet 20]
 python -I skills/gd-pose-ref/scripts/pose_ranges.py <refs>/pose/spear-guard/pose_notes.json [--view side,three_quarter] [--json]
 ```
 State changed through a signal, an event bus or a shared resource is invisible to `system_map.py`. Mark it in the file that does the change, one comment per line: `# @gd-writes: GameState.gold, reputation` (GDScript) or `// @gd-reads: GameState.day` (TypeScript / JavaScript). The file's system then counts as a writer or reader; a misspelt name is reported with its path and line. Details: `skills/gd-design-review/references/system-map.md`.

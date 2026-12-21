@@ -3,8 +3,10 @@
 One card per motion or grip. It records what the references showed in numbers, where the numbers went,
 and the lessons the eye found. Keep it in the game's design or art docs; keep the images out of git.
 
-- **Reference folder (outside git):** `<path>/<topic>/` with `sources.json` (N images, taken YYYY-MM-DD)
-- **Notes:** `pose_notes.json` (read from the numbered sheet, views used: side, three_quarter)
+- **Reference folder (outside git):** `<path>/<topic>/` with `queue.json` (Q queries) and `raw/sources.json`
+  (N images fetched YYYY-MM-DD, with the user's go-ahead per run)
+- **Notes:** `pose_notes.json` (triage: K kept of N; measures read from D detail sheets; views used: side,
+  three_quarter; image reads this session: R of 6, subagent: yes/no)
 - **Game view and facing:** <camera angle, facing before flip>
 
 ## Ranges (from `pose_ranges.py`)
