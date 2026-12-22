@@ -4,6 +4,8 @@ The owner decides what the game looks like. The agent's job is to make that deci
 
 ## Contents
 - [Reviewing images](#reviewing-images)
+- [Fresh reviewer before the owner](#fresh-reviewer-before-the-owner)
+- [Revising an approved version](#revising-an-approved-version)
 - [Comparison sheets](#comparison-sheets)
 - [In-engine captures](#in-engine-captures)
 - [No-drift check](#no-drift-check)
@@ -46,6 +48,24 @@ Watch: <defect> @ <x,y or region> | none
 Questions for the owner: <difference from the baseline, plainly> | none
 Verdict: ship <version> | fix <what> | ask
 ```
+
+## Fresh reviewer before the owner
+The agent that made the art stops seeing its flaws, and the owner ends up finding them. Before the first sheet of a new asset or family goes out, one agent that did not work on it looks first.
+1. **Give it the images, not your opinion:** the art at 1x and at x8-x10, the approved sibling, the family's eye checklist and the owner's past rejections. Leave out what you think is weak or fixed.
+2. **Ask for the worst three problems,** as a picky art director would, each with a location, following the procedure above. "No blocking issue" is a valid answer.
+3. **Check every finding yourself** on a zoomed crop before acting. A reviewer's claim is input, not an order: reviewers invent defects.
+4. **Fix the worst confirmed one, then compare blind:** a fresh agent gets old and new as A and B in random order, without being told which is new. Keep the new version only if it wins; a tie keeps the old one.
+5. **Two rounds at most,** then send it with the weak points listed. The blind pick decides what goes on the sheet; the owner still decides what ships.
+
+Skip this for a one-spot fix or a recolour: `--diff` and the checker are enough.
+
+## Revising an approved version
+When the owner likes a version and asks for changes, everything they did not mention is approved.
+1. **List the marks:** each requested change with its region on the approved image (x,y box or named part). A picture the owner drew on is the best brief: "change only what is marked". If a mark is unclear, ask.
+2. **Edit that version.** Do not rebuild it from the raw source and do not improve other parts along the way; list other ideas in the message.
+3. **Write to a new folder** and leave the approved files in place, so old and new can be compared.
+4. **Prove it:** with `--diff`, the changed box lies inside the marked region. With several marks, one box spans them all: `--crop` to each unmarked part and expect 0 changed pixels. There the tool's `near-identical` problem (exit 1) is the result you want.
+5. A change that must spill over (an outline or shadow next to the mark) is named in the message.
 
 ## Comparison sheets
 - One sheet per question. Columns are options, rows are whole-number zooms (1x and the game's zooms; add x4-x6 for faces and small props). `compare_sheet.py` builds it.
@@ -122,7 +142,7 @@ The brief, permissions in non-interactive runs, shell hygiene and the review of 
 - Work given to another agent or tool is visible to the owner: what was delegated, to what, and the result as files, not only a summary.
 - The delegating agent reviews the result itself before showing it.
 - Art made on a separate branch or in a parallel session ends with a hand-off note (decisions, files, caveats) and is merged on the owner's word.
-- Before the hand-off, run the project's full test suite with the new art in place: new frames, states or files can switch engine code paths and break tests far from the art.
+- At the hand-off, run the project's full test suite once with the new art in place: new frames, states or files can switch engine code paths and break tests far from the art.
 - Run the project's own art checkers on the variants as well as on the game folder, and again after every small fix; when a checker cannot be pointed at the scratch folder, write that in the hand-off note and run `pixel_check.py --match-as <family folder>/` so the variants get the family's rules.
 - Several agents in one working tree: each writes to its own scratch subfolder (file names collide otherwise), and engine import or bake commands that scan the whole project run in the agent's own worktree, or they pick up another agent's unfinished files. Review your own changes file by file (`git diff <file>`, not the whole status); a test that fails on a shared file another agent is still editing is not yours to fix: name it, run the tests in your own worktree, or give the project's checker the names of the assets you changed so it checks only those.
 - If wiring that was asked for cannot be done (out of scope, or the owner or a permission refused it), do not half-apply it: show the measured effect without it and name the exact change needed (file, setting, value).

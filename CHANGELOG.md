@@ -2,6 +2,18 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.11.2] - 2026-12-22
+
+`gd-pixel-art`: clearer limits on how much to review, and on what a revision may touch.
+
+### Added
+- `references/review-loop.md` "Fresh reviewer before the owner": an agent that did not make the art names the worst three problems, each is checked on a crop, the fix has to win a blind A/B against the old version, two rounds at most.
+- `references/review-loop.md` "Revising an approved version": change only the marked regions on the approved version, write to a new folder, prove with `--diff` and `--crop` that nothing else moved.
+- SKILL.md points to both from "make" and "self-check".
+
+### Changed
+- The project's full test suite runs once, at the hand-off; affected tests are enough while iterating.
+
 ## [0.11.1] - 2026-12-21
 
 Repo hygiene: one written release process, and a version badge that can no longer drift.

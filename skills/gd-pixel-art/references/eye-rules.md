@@ -77,7 +77,7 @@ A state or variant of an approved asset (damaged, burning, collapsed, open, lit,
 - [ ] Same shading recipe, outline and brightness band as the parent; new materials (char, ash, rubble) use ramps from the palette, not new colours outside it.
 - [ ] Effects that sit on the state (fire, smoke) are separate layers with a whole-pixel anchor in the parent's coordinates, judged on the parent in the engine.
 - [ ] States of one asset differ visibly from each other at 1x (`compare_sheet.py` fails near twins in a row).
-- [ ] The engine code and tests that load the new files still pass: run the project's full test suite.
+- [ ] The engine code and tests that load the new files still pass: run the project's full test suite once, at the hand-off.
 
 ## Units and animation
 - [ ] Frames baked at bake time from a skeleton or rig; no runtime interpolation or rotation of pixel pieces. Why: 10-18 flicker beats per action, broken grid at the joints.

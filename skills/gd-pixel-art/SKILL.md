@@ -85,7 +85,8 @@ For a new asset or family, lock:
 4. Shade with the family's recipe (same steps, same light, same brightness band as the approved sibling). A second shading recipe in the same screen reads as a second art set.
 5. Animation: set the key poses from numbers read off real references first (`gd-pose-ref`), not from memory. Bake every frame from a skeleton or rig at bake time; no runtime interpolation, no rotating pre-baked pixel pieces in the engine (both break the grid and flicker). Bake the light per frame. One facing plus a horizontal flip, anchors on whole pixels. Outline the composed figure, not each layer. Units that need painted quality across many frames: the hybrid frame route ([references/animated-units.md](references/animated-units.md)). Frame budget and timing: [references/eye-rules.md](references/eye-rules.md).
 6. Make the bake reproducible: script, inputs, seed. Raw art (renders, AI originals) lives outside git; the repo keeps the scripts, the baked output and small thumbnails. Approved outputs are pinned so a rerun of the chain cannot overwrite them; candidates run through the chain into a scratch folder; global passes (brighten, tint) run before the layers they must not touch: [references/routes.md](references/routes.md#bake-chain-hygiene).
-7. Temporary assets (placeholders, art from tools without a clean licence) are marked as temporary in their file or folder name and in the provenance table, and a check keeps them out of release builds.
+7. Revising a version the owner already likes: change only what they marked, on that version, never a rebuild from raw; write the result to a new folder and prove with `--diff` that nothing else moved ([review-loop.md](references/review-loop.md#revising-an-approved-version)).
+8. Temporary assets (placeholders, art from tools without a clean licence) are marked as temporary in their file or folder name and in the provenance table, and a check keeps them out of release builds.
 
 On screen, the pixel grid has to survive the engine too (check in captures, fix with `gd-shaders` when filtering is the cause):
 - Sprites and the camera snap to whole screen pixels at the current zoom; one art pixel is at least 2 screen pixels.
@@ -109,8 +110,9 @@ The full set by family (ground, vegetation, buildings and props, units and anima
 3. Capture the asset **in the engine, in its real scene, in the exact season and time of day under review, at every target resolution** (stamp capture parameters on the sheet), and in motion when it moves (a short clip or a frame strip at real timing). Stills of moving effects mislead both ways. Confirm a newly placed object really shows: layers hidden by conditions (far or margin layers, a capture mode that hides them) drop it without an error.
 4. Look at it alone and in composite, at 1x and at x4-x6, and in greyscale when factions or states must be told apart.
 5. Walk the eye checklist of its family in `references/eye-rules.md` (derived states: also its "Derived states" list).
-6. Once new art is wired into the game (new files the engine loads, new states or frames), run the project's **full** test suite, not only the art checks: new art switches code paths and can break tests elsewhere.
-7. Write down what is still weak. Never call art "good" or "done": say "passes the checker" and ask.
+6. Once new art is wired into the game (new files the engine loads, new states or frames), run the project's **full** test suite once, at the hand-off (the affected tests are enough while iterating), not only the art checks: new art switches code paths and can break tests elsewhere.
+7. For art a player will look at closely (units, portraits, scenes), have a fresh agent that did not make it critique it before the owner sees it, two rounds at most: [review-loop.md](references/review-loop.md#fresh-reviewer-before-the-owner). Skip it for a one-spot fix.
+8. Write down what is still weak. Never call art "good" or "done": say "passes the checker" and ask.
 
 ### Reviewing images (yours or someone else's)
 Reviewers, human or AI, invent defects, judge two versions backwards, and name symptoms instead of causes. Every review follows these steps (details and the findings format: [references/review-loop.md](references/review-loop.md#reviewing-images)):
