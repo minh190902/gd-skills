@@ -27,6 +27,19 @@
 2. 
 3. 
 
+**When two pillars conflict:** they are listed in priority order, the higher one wins. Exceptions: 
+
+## Success criteria (3–6 rows, only systems that matter now)
+How we know a system does its job. A person judges fun and beauty: write who and how, not a made-up number.
+
+| System or goal | It works when… | Checked by (test / bots / playtest / the owner's eye) |
+|---|---|---|
+
+## Decision rights
+Defaults: gd-core `references/decision-rights.md` (act / act and log / ask first). Only this game's exceptions here, set by the owner:
+- **Ask first, even though it looks small:** 
+- **No need to ask:** 
+
 ## Core loop
 ```
 <Phase A> → <Phase B> → <Phase C> → ...

@@ -312,6 +312,55 @@ class DocsCheckTest(unittest.TestCase):
             report = json.loads(run_rc(DOCS_CHECK, d, "--json")[1])
             self.assertEqual((report["tool"], report["error_count"]), ("docs_check", 2))
 
+    def decision_notes(self, d, body, *extra):
+        """docs_check notes for a DECISIONS.md with this body, on a fixed day; notes never fail, even --strict."""
+        (Path(d) / "DECISIONS.md").write_text(body, encoding="utf-8")
+        (Path(d) / "STATE.md").write_text("# STATE\n", encoding="utf-8")
+        code, out = run_rc(DOCS_CHECK, d, "--json", "--strict", "--today", "2026-06-15", *extra)
+        self.assertEqual(code, 0, out)
+        return [(n["line"], n["message"]) for n in json.loads(out)["notes"]]
+
+    def test_revisit_date_is_reported_only_when_due_and_still_open(self):
+        body = ("### D-001 · Due · *Active* (2026-01-01)\n- **Revisit when:** 2026-06-15\n\n"
+                "### D-002 · Later · *Active* (2026-01-01)\n- **Revisit when:** 2026-06-16\n\n"
+                "### D-003 · Replaced · *Superseded by D-004* (2026-01-01)\n- **Revisit when:** 2026-02-01\n\n"
+                "### D-004 · Signal · *Active* (2026-01-01)\n"
+                "- **Revisit when:** testers skip the 2026-02-01 build's tutorial\n\n"
+                "### D-005 · Date or signal · *Active* (2026-01-01)\n"
+                "- **Revisit when:** 2026-03-01, or a second map ships\n\n"
+                "### D-006 · Impossible date · *Active* (2026-01-01)\n- **Revisit when:** 2026-02-31\n")
+        with tempfile.TemporaryDirectory() as d:
+            notes = self.decision_notes(d, body)
+        self.assertEqual([line for line, _ in notes], [2, 14, 17])
+        self.assertIn("D-001 is due for a second look", notes[0][1])
+        self.assertIn("D-005 is due", notes[1][1])
+        self.assertIn("not a real date", notes[2][1])
+
+    def test_revisit_line_belongs_to_its_own_entry(self):
+        body = ("### D-001 · No revisit line · *Active* (2026-01-01)\n- **Decision:** x\n\n"
+                "## Notes\n- **Revisit when:** 2026-01-02\n")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.decision_notes(d, body), [])
+
+    def test_provisional_decisions_are_listed_for_the_owner(self):
+        body = ("### D-001 · Settled · *Active* (2026-01-01)\n\n"
+                "### D-002 · Agent's pick · *Provisional* (2026-01-02)\n\n"
+                "### D-003 · Another · *Provisional — owner away* (2026-01-03)\n")
+        with tempfile.TemporaryDirectory() as d:
+            notes = self.decision_notes(d, body)
+            self.assertEqual(notes, [(0, "2 provisional decisions wait for the owner: D-002, D-003")])
+
+    def test_translated_revisit_label_and_statuses(self):
+        body = ("### D-001 · Một · *Tạm chốt* (2026-01-01)\n- **Xem lại khi:** 2026-06-01\n\n"
+                "### D-002 · Hai · *Đã lật* (2026-01-01)\n- **Xem lại khi:** 2026-06-01\n")
+        cfg = {"docs": {"revisit_labels": ["Xem lại khi"], "provisional_statuses": ["Tạm chốt"],
+                        "closed_statuses": ["Đã lật"]}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "gd.config.json").write_text(json.dumps(cfg), encoding="utf-8")
+            notes = self.decision_notes(d, body)
+        self.assertEqual([line for line, _ in notes], [2, 0])
+        self.assertIn("D-001", notes[0][1])
+
     def test_missing_target_exits_2(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(run_rc(DOCS_CHECK, d)[0], 2)

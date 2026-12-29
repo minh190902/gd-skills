@@ -2,6 +2,21 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.12.0] - 2026-12-29
+
+Decision rights: the skills now say which choices the agent settles alone, which it logs for the owner to confirm, and which it asks about first; and every decision can name what would reopen it.
+
+### Added
+- `gd-core` `references/decision-rights.md`: three levels (act, act and log, ask first), the "always ask first" list, how to sort a choice that fits no row, *Provisional* entries, and how to write a "Revisit when" line.
+- Templates: `PROJECT.md` gets pillar priority, "Success criteria" and "Decision rights" (this game's exceptions); `DECISIONS.md` gets the *Provisional* status and "Revisit when"; the CLAUDE.md snippet carries the three levels, so they apply even when no skill is loaded.
+- `docs_check.py`: notes for provisional decisions waiting for the owner, for revisit dates that have come, and for impossible revisit dates. Notes never fail the check, `--strict` included. New config keys `revisit_labels`, `provisional_statuses`, `closed_statuses`, and `--today` for repeatable runs.
+
+### Changed
+- `gd-status` reports provisional and due decisions at session start and lists the agent's own choices at session end.
+- `gd-design-review` checks an idea against the success criteria, uses the pillar order on a conflict, and records what would show the decision was wrong.
+
+Existing games keep working unchanged: every new line and section is optional. To get the snippet rules in a game that is already set up, run `tools/install.py` with `--init` again or copy them from `CLAUDE.snippet.md`.
+
 ## [0.11.2] - 2026-12-22
 
 `gd-pixel-art`: clearer limits on how much to review, and on what a revision may touch.

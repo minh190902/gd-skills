@@ -1,6 +1,6 @@
 # Decision cards — how to put a choice in front of the owner
 
-A decision buried in a chat reply gets lost, answered half-way, or answered without the evidence. When the user has to settle something (a gate verdict, a direction, a style, a scope cut), write it as a **card**. Several cards waiting at once go in ROADMAP.md under "Pending decisions"; a chosen card moves to DECISIONS.md as an entry.
+A decision buried in a chat reply gets lost, answered half-way, or answered without the evidence. When the user has to settle something (a gate verdict, a direction, a style, a scope cut), write it as a **card**. Whether a choice needs the user at all: [decision-rights.md](decision-rights.md). Several cards waiting at once go in ROADMAP.md under "Pending decisions"; a chosen card moves to DECISIONS.md as an entry.
 
 ## Card format (text)
 
@@ -30,5 +30,5 @@ For several cards or visual choices, render the cards as one page: each card wit
 
 ## After the choice
 1. Fill in "Chosen" on the card.
-2. Add the DECISIONS.md entry (decision, why, rejected options, accepted risks), run `docs_check.py --fix` to refresh the index.
+2. Add the DECISIONS.md entry (decision, why, rejected options, accepted risks, what would reopen it), run `docs_check.py --fix` to refresh the index.
 3. Remove the card from "Pending decisions" and put the follow-up step in STATE.md "Next".

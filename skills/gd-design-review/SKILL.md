@@ -37,7 +37,8 @@ Start with `--impact` on the variables or systems the idea touches; print the wh
 2. **Steelman:** write the best version of the idea and point out where it is right.
 3. **Blast radius:** identify the state variables and systems touched, run `--impact`, then list the *readers* whose assumptions will change.
 4. **Conflict check.** Go through each item, recording only the ones with problems:
-   - **Pillar:** which pillar does the idea serve? Does it weaken another pillar?
+   - **Pillar:** which pillar does the idea serve? Does it weaken another pillar? On a conflict, the order in PROJECT.md decides.
+   - **Success criteria:** which row in PROJECT.md does it move, and how would we see it? None → say so.
    - **Past decisions:** does it contradict any entry in DECISIONS.md? If so, superseding it must be deliberate and recorded explicitly.
    - **Overlap:** which system already does something similar? Would extending that system be cheaper?
    - **Scope:** does the idea belong to the current milestone? If not, propose Park.
@@ -54,7 +55,7 @@ Start with `--impact` on the variables or systems the idea touches; print the wh
    | 🟡 Question | unclear, needs an answer from the user | | |
 
 6. **Verdict:** **Go / Go with changes / Park / Reject**, with one concrete recommendation. Usually that is the cheaper option: extend an existing system, shrink the scope, or prototype first. If Go, hand off to `gd-feature-spec`, and the spec must list the affected readers.
-7. **Record once the user decides:** add an entry to DECISIONS.md, even when the user goes ahead despite objections; in that case, state the accepted risk explicitly. If Park, put it in the parking lot in STATE.md.
+7. **Record once the user decides:** add an entry to DECISIONS.md, even when the user goes ahead despite objections; in that case, state the accepted risk explicitly. Under "Revisit when", write the signal that would show the decision was wrong. If Park, put it in the parking lot in STATE.md.
 
 ## After building (post-change check)
 1. Run `--diff` against the snapshot taken before the edit. For each new edge touching a ⚠ variable, re-check every reader of that variable.

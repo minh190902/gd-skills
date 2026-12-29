@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Keep a game's design dir lean and consistent: STATE.md stays one page, DECISIONS.md has unique IDs
-and an up-to-date index, STATE and ROADMAP agree on the stage.
+and an up-to-date index, STATE and ROADMAP agree on the stage. Also lists, as notes, the decisions due for a second
+look and the provisional ones an agent made that still wait for the owner.
 
 Usage (target = the game root or the design dir itself):
   python -I docs_check.py <target>                  # report; exit 1 on errors
@@ -18,12 +19,18 @@ Config: "docs" object in <design_dir>/gd.config.json (or --config PATH), every k
   "session_log_headings": ["Session log"]
   "session_log_max": 5
   "decision_index_min": 15          suggest an index once DECISIONS.md has this many entries
+  "revisit_labels": ["Revisit when"]        label(s) of the line that says when to look at a decision again
+  "provisional_statuses": ["Provisional"]   status of a decision the agent made and the owner has not confirmed
+  "closed_statuses": ["Superseded"]         statuses whose revisit line no longer matters
 Decision headings follow the template: "### D-012 · Short title · *Active* (YYYY-MM-DD)".
+A revisit line that starts with a date ("- **Revisit when:** 2026-09-01") is reported from that day on; a line that
+starts with a signal is for people to read. Both are notes, so a passing date never breaks a hook or CI.
 """
 import argparse
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 DEFAULTS = {
@@ -31,6 +38,7 @@ DEFAULTS = {
     "in_progress_headings": ["In progress"], "in_progress_max": 2,
     "session_log_headings": ["Session log"], "session_log_max": 5,
     "decision_index_min": 15,
+    "revisit_labels": ["Revisit when"], "provisional_statuses": ["Provisional"], "closed_statuses": ["Superseded"],
 }
 RE_DECISION = re.compile(r"^###\s+(D-\d+)\s*·\s*(.+?)\s*·\s*\*([^*]+)\*(?:\s*\((\d{4}-\d{2}-\d{2})[^)]*\))?", re.M)
 RE_BEGIN = re.compile(r"^<!-- index:begin[^\n]*-->$", re.M)
@@ -148,6 +156,42 @@ def check_decisions(design_dir, cfg, rep, fix):
     return seen
 
 
+def has_status(status, names):
+    return any(status.casefold().startswith(n.casefold()) for n in names)
+
+
+def check_open_decisions(design_dir, cfg, rep, today):
+    """Notes only: revisit dates that have come, and provisional decisions the owner has not confirmed."""
+    path = design_dir / "DECISIONS.md"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    revisit = re.compile(r"^\s*[-*+]\s+\*\*(?:%s):\*\*\s*(\d{4}-\d{2}-\d{2})\b"
+                         % "|".join(re.escape(label) for label in cfg["revisit_labels"]), re.M | re.I)
+    provisional = []
+    for m in RE_DECISION.finditer(text):
+        did, _, status, _ = m.groups()
+        if has_status(status, cfg["provisional_statuses"]):
+            provisional.append(did)
+        if has_status(status, cfg["closed_statuses"]):
+            continue
+        nxt = re.compile(r"^#{1,3}\s", re.M).search(text, m.end())
+        for r in revisit.finditer(text, m.end(), nxt.start() if nxt else len(text)):
+            line = text.count("\n", 0, r.start(1)) + 1
+            try:
+                due = date.fromisoformat(r.group(1))
+            except ValueError:
+                rep.add("notes", path, line, f"{did}: {r.group(1)} is not a real date", "correct the revisit date")
+                continue
+            if due <= today:
+                rep.add("notes", path, line, f"{did} is due for a second look (revisit date {due})",
+                        "show the owner what has changed; then set a new date, or supersede the entry")
+    if provisional:
+        n = len(provisional)
+        rep.add("notes", path, 0, f"{n} provisional decision{'s wait' if n > 1 else ' waits'} for the owner: "
+                + ", ".join(provisional), "ask the owner to confirm (status Active) or overturn each one")
+
+
 def check_stage(design_dir, state_lines, rep):
     road = design_dir / "ROADMAP.md"
     if not road.is_file() or not state_lines:
@@ -169,6 +213,8 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true", help="warnings also fail")
     ap.add_argument("--max-issues", type=int, default=50)
+    ap.add_argument("--today", type=date.fromisoformat, default=date.today(), metavar="YYYY-MM-DD",
+                    help="day to compare revisit dates with (default: today)")
     args = ap.parse_args()
 
     design_dir = find_design_dir(args.target.resolve())
@@ -179,6 +225,7 @@ def main():
     rep = Report(design_dir)
     state_lines = check_state(design_dir, cfg, rep)
     check_decisions(design_dir, cfg, rep, args.fix)
+    check_open_decisions(design_dir, cfg, rep, args.today)
     check_stage(design_dir, state_lines, rep)
 
     issues = [("ERROR", i) for i in rep.errors] + [("WARNING", i) for i in rep.warnings] + \

@@ -13,7 +13,7 @@ Each game has a **design dir**: `<game_root>/docs/design/` (game_root = the fold
 
 | File | Role |
 |---|---|
-| `PROJECT.md` | Identity, fantasy, pillars, core loop, platform constraints, data locations, known risks. **Read it before giving any design opinion.** |
+| `PROJECT.md` | Identity, fantasy, pillars in priority order, success criteria, decision rights, core loop, platform constraints, data locations, known risks. **Read it before giving any design opinion.** |
 | `STATE.md` | Where we are, what's next, open questions, parking lot (`gd-status`) |
 | `ROADMAP.md` | Pipeline stage (idea → launch), gate checklists, commercial and business tracks, stage debt (`gd-pipeline`) |
 | `DECISIONS.md` | Settled decisions and their rationale (`gd-design-review`, `gd-unstuck`) |
@@ -37,7 +37,7 @@ Skill output docs live next to the design dir: `<game_root>/docs/{specs,prototyp
 
 | Script | Skill | What it answers |
 |---|---|---|
-| `scripts/docs_check.py <game_root> [--fix] [--strict]` | gd-core | Is STATE one page, is the decision index current, do STATE and ROADMAP agree? |
+| `scripts/docs_check.py <game_root> [--fix] [--strict]` | gd-core | Is STATE one page, is the decision index current, do STATE and ROADMAP agree, which decisions wait for the owner or are due for a second look? |
 | `system_map.py <game_root> [--impact X]` | gd-design-review | Who writes / reads each state variable (GDScript, TypeScript/JavaScript) |
 | `dialogue_audit.py <game_root>` | gd-narrative-design | Flags never read / never set, broken jumps, cosmetic choices |
 | `economy_sim.py sim/curve/growth` | gd-economy-balance | Deficit and tension per stage, tier growth, cost curves |
@@ -46,7 +46,7 @@ Skill output docs live next to the design dir: `<game_root>/docs/{specs,prototyp
 | `pixel_check.py <art>...` | gd-pixel-art | Is the art on one whole-pixel grid, without semi-transparent pixels, within its colour cap? |
 | `compare_sheet.py OUT.png IMG...` | gd-pixel-art | A lettered side-by-side sheet (or a diff, a state grid, a strip) for the owner to pick from |
 
-Decisions the user must make are presented as decision cards: [references/decision-cards.md](references/decision-cards.md).
+**Who decides:** sort each choice into act, act and log, or ask first with [references/decision-rights.md](references/decision-rights.md). Decisions the user must make are presented as decision cards: [references/decision-cards.md](references/decision-cards.md).
 
 ## 2. Routing
 

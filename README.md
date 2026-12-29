@@ -1,6 +1,6 @@
 # gd-skills — Game Design Skills for Claude Code
 
-[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.11.2-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.12.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A set of 20 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
@@ -97,7 +97,7 @@ python gd-skills/tools/install.py --target <game_repo> --init <game_dir>
 
 ```
 <game_root>/docs/design/
-├── PROJECT.md      # identity, fantasy, pillars, core loop, platform constraints, risks
+├── PROJECT.md      # identity, fantasy, pillars, success criteria, decision rights, core loop, risks
 ├── STATE.md        # where we are, next, open questions, parking lot (≤ 1 page)
 ├── ROADMAP.md      # pipeline stage, gate checklists, commercial/business tracks, stage debt
 ├── DECISIONS.md    # settled decisions and their rationale
@@ -105,6 +105,8 @@ python gd-skills/tools/install.py --target <game_repo> --init <game_dir>
 ├── ORIGINALITY.md  # genre/setting defaults to avoid + off-default moves already used (created on first use)
 └── gd.config.json  # configuration for the tools
 ```
+**Who decides what:** the agent settles technical details alone, logs small open choices as *Provisional* for you to confirm, and asks first about anything that changes the player's experience, is hard to undo, costs money or leaves the project. Defaults: `skills/gd-core/references/decision-rights.md`; your exceptions: `PROJECT.md`.
+
 The skills are shared; the data lives in each game. In a monorepo with several games, each game has its own design dir.
 
 `gd.config.json` (all keys are optional):
@@ -128,7 +130,7 @@ python -I skills/gd-design-review/scripts/system_map.py <game_root> [--impact go
 python -I skills/gd-narrative-design/scripts/dialogue_audit.py <game_root> [--stage ch1] [--json]
 # Per-stage economy simulation; ×1.2 curve check; exponential cost curve
 python -I skills/gd-economy-balance/scripts/economy_sim.py sim model.json | curve 100 120 150 | growth --base 10 --rate 1.15
-# STATE one page, decision index, STATE/ROADMAP stage agreement (--fix regenerates the index)
+# STATE one page, decision index, STATE/ROADMAP stage agreement, decisions waiting for the owner (--fix regenerates the index)
 python -I skills/gd-core/scripts/docs_check.py <game_root> [--fix] [--strict]
 # Is this idea a listed genre default or a move the game already used? Log the accepted move
 python -I skills/gd-originality/scripts/moves_log.py <game_root> check --move "text #tag" | add --kind twist --move "text #tag"
