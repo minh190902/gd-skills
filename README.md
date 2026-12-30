@@ -1,6 +1,6 @@
 # gd-skills — Game Design Skills for Claude Code
 
-[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.12.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/minh190902/gd-skills/actions/workflows/ci.yml) ![version](https://img.shields.io/badge/version-0.12.1-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 A set of 20 skills that make Claude Code (and other agents that read Agent Skills) work like a **small game studio with a process** — a producer, a designer and a marketing lead:
 - **walks you through the whole pipeline**, from idea to launch, one step at a time, with written gates between stages (works for first-time developers);
@@ -45,7 +45,7 @@ The method is based on [Game Design Guide](https://gamedesign.guide) (CC BY 4.0,
 | Skill | Loads | Use when |
 |---|---|---|
 | `gd-shaders` | auto | One asset, many variants: recolors, unit states, time of day, effects by shader while keeping the pixel grid and palette; audit shaders and screenshots |
-| `gd-pixel-art` | auto | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, AI licence and disclosure records |
+| `gd-pixel-art` | auto | Make and review pixel art with an AI agent drawing: route per asset family (code, 3D, AI, hybrid), what to lock before drawing, eye rules, pixel-grid checker, lettered comparison sheets, owner sign-off with a stop rule, asset library (names, catalog, loose pieces, safe bulk renames), AI licence and disclosure records |
 | `gd-pose-ref` | auto | A pose for a new motion or weapon, or a 3D pose that looks wrong: collect references as links (Pinterest via a signed-in browser, no screenshots), fetch them to a folder after the user agrees, triage and read them on numbered contact sheets within a budget of about six image reads, min/median/max ranges for the pose config and checker; references stay eye-only |
 | `gd-ux-audit` | auto | Screen audits, S1–S4 severity |
 | `/gd-feature-audit` | manual | Keep, merge or cut features; overlap matrix |

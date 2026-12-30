@@ -2,6 +2,16 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioning per [SemVer](https://semver.org/).
 
+## [0.12.1] - 2026-12-30
+
+Keeping a growing set of art in order: names, a library of loose pieces, and renames that do not break the game without a word.
+
+### Added
+- `gd-pixel-art` `references/asset-library.md`: one naming pattern held by a test; the file name is the id and is looked up in a catalog; large scenes built from loose pieces that can be reused and can move; bulk renames (missing-art test first, a generated old-to-new table, one rule per commit, byte comparisons, ids in saves kept); retiring old art with a numbered sheet, evidence and hash-checked copies.
+
+### Changed
+- `gd-pixel-art` workflow B: a step for filing new art, linking the reference.
+
 ## [0.12.0] - 2026-12-29
 
 Decision rights: the skills now say which choices the agent settles alone, which it logs for the owner to confirm, and which it asks about first; and every decision can name what would reopen it.
